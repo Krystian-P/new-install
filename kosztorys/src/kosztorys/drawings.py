@@ -8,6 +8,7 @@ from typing import BinaryIO
 import psycopg
 from psycopg_pool import ConnectionPool
 
+from kosztorys.database import record_upload
 from kosztorys.storage import Storage, StorageError
 
 MAX_MB = 100
@@ -56,12 +57,13 @@ def add(
     storage.save(key, file)
     try:
         with pool.connection() as conn:
-            conn.execute(
+            (document_id,) = conn.execute(
                 "INSERT INTO drawings "
                 "(investment_id, name, size, sha256, storage_key, created_by) "
-                "VALUES (%s, %s, %s, %s, %s, %s)",
+                "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
                 (investment_id, _clean_name(name), size, digest, key, user_id),
-            )
+            ).fetchone()
+            record_upload(conn, investment_id, document_id, user_id)
     except psycopg.Error as error:
         try:
             storage.delete(key)

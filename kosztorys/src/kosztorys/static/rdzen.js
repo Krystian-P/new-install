@@ -9,7 +9,12 @@ const toasts = document.getElementById("komunikaty");
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => (root.dataset.motyw ? root.dataset.motyw === "ciemny" : systemDark.matches);
 for (const button of document.querySelectorAll("[data-theme]")) {
-  const label = () => (button.textContent = isDark() ? "Jasny motyw" : "Ciemny motyw");
+  // Słowo „motyw” znika na wąskim ekranie, ale czytnik ekranu nadal je podaje.
+  const label = () => {
+    const name = isDark() ? "Jasny" : "Ciemny";
+    button.innerHTML = `${name}<span class="wide">&nbsp;motyw</span>`;
+    button.setAttribute("aria-label", `${name} motyw`);
+  };
   label();
   button.hidden = false;
   systemDark.addEventListener("change", label);
