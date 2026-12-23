@@ -1,0 +1,22 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "sprawy/klocki.html" as my %}
+{% block title %}Sprawy: {{ name }}{% endblock %}
+{% block body %}
+{% set root = "/inwestycje/" ~ investment.id ~ "/sprawy" %}
+{% if not issues %}<p>Nic tu nie czeka na ustalenie.</p>{% endif %}
+{% if issue %}
+<h3>{{ issue.title }}</h3>
+{% include "sprawy/szczegoly.html" %}
+{% endif %}
+{% set others = issues|rejectattr("id", "equalto", issue.id if issue else "")|list %}
+{% if others %}
+{% if issue %}<h3>Pozostałe sprawy</h3>{% endif %}
+<ul class="list">
+  {% for other in others %}
+  <li><a href="{{ root }}/sprawa/{{ other.id }}" data-panel>{{ other.title }}</a> {{ my.status(other) }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+<div class="row">{{ ui.panel_button("Dopisz sprawę", root ~ "/nowa?" ~ query) }}</div>
+{% endblock %}

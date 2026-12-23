@@ -1,0 +1,50 @@
+/* Sprawy. Style działają też na cudzych ekranach, gdy otworzy się tam panel. */
+.sprawy-lista { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: 1rem; }
+.sprawy-karta { padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.sprawy-karta h4 { margin: 0; font-size: 1.1rem; line-height: 1.25; }
+.sprawy-karta p { margin: .5rem 0; }
+.sprawy-karta .row { margin: .75rem 0 0; align-items: center; }
+.sprawy-tekst { white-space: pre-line; }
+
+.sprawy-wycinki { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; margin: 1rem 0; align-items: start; }
+.sprawy-wycinek { margin: 0; max-width: 34rem; }
+.sprawy-wycinek figcaption { display: grid; gap: .25rem; margin-top: .4rem; }
+.sprawy-obraz { position: relative; overflow: hidden; background: #fff; color: #1a2430; border: 1px solid var(--line); border-radius: var(--radius); }
+.sprawy-obraz img { display: block; width: 100%; height: auto; min-height: 4rem; }
+.sprawy-obraz[style] img { height: 100%; }
+.sprawy-miejsce { position: absolute; border: 3px solid #c2410c; border-radius: 4px; }
+.sprawy-brak { margin: 0; padding: 1.5rem 1rem; border: 2px dashed var(--line); border-radius: var(--radius); color: var(--muted); text-align: center; }
+
+.sprawy-szczegoly .message p { margin: 0; }
+.sprawy-szczegoly form { max-width: 40rem; }
+.sprawy-warianty { margin: 1rem 0; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.sprawy-warianty legend { padding: 0 .4rem; font-weight: 600; }
+.sprawy-warianty .row .field { flex-basis: 12rem; }
+.sprawy-zwijane { margin: 1rem 0; }
+.sprawy-zwijane summary { display: list-item; padding: .6rem 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+.sprawy-pasek { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem 0; background: var(--bg); border-top: 1px solid var(--line); }
+form:has([name="sprawa"]:checked) > .sprawy-pasek { position: sticky; bottom: 0; }
+.sprawy-znacznik { margin-left: .5rem; }
+
+.sprawy-pismo { max-width: 52rem; margin: 1.5rem 0; padding: 2rem; background: #fff; color: #111; border: 1px solid var(--line); border-radius: var(--radius); }
+.sprawy-pismo address { font-style: normal; margin-bottom: 1.5rem; }
+.sprawy-pismo h4 { margin: 1.5rem 0 .5rem; font-size: 1.05rem; }
+.sprawy-pismo [contenteditable] { border-radius: 4px; }
+.sprawy-pismo [contenteditable]:hover { background: #eef3f8; }
+.sprawy-pismo [contenteditable]:focus { outline: 3px solid #1f4e78; }
+.sprawy-strony { display: flex; justify-content: space-between; gap: 1rem; }
+.sprawy-strony p { margin: 0; }
+
+@media (max-width: 45rem) {
+  .sprawy-pismo { padding: 1rem; }
+  form:has([name="sprawa"]:checked) > .sprawy-pasek { bottom: calc(3.4rem + env(safe-area-inset-bottom)); }
+}
+@media print {
+  body:has(.sprawy-pismo) :is(.sprawy-ekran, .investment, main > h2) { display: none; }
+  body:has(.sprawy-pismo) main { padding: 0; }
+  .sprawy-pismo { max-width: none; margin: 0; padding: 0; border: 0; font-size: 11pt; }
+  .sprawy-pismo figure, .sprawy-pismo h4 { break-inside: avoid; }
+  .sprawy-pismo h4 { break-after: avoid; }
+  .sprawy-pismo .sprawy-wycinki { grid-template-columns: 1fr 1fr; }
+  .sprawy-miejsce { print-color-adjust: exact; }
+}
