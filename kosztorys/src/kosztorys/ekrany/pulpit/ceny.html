@@ -1,0 +1,11 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "pulpit/klocki.html" as my %}
+{% block title %}Nieaktualne ceny{% endblock %}
+{% block body %}
+<p><a href="/">Wróć na pulpit</a></p>
+{% if prices %}
+<p>Te ceny są starsze niż {{ max_age }} dni, a są użyte w otwartych inwestycjach. Nazwa inwestycji prowadzi do pozycji z tą ceną.</p>
+<ul class="list">{% for item in prices %}{{ my.price_item(item, plural) }}{% endfor %}</ul>
+{% else %}{{ ui.empty("Ceny są aktualne", "Żadna użyta cena nie jest starsza niż " ~ max_age ~ " dni.") }}{% endif %}
+{% endblock %}

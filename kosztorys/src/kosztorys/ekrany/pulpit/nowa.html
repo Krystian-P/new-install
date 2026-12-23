@@ -1,0 +1,29 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}{{ "Skopiuj inwestycję" if copying else "Nowa inwestycja" }}{% endblock %}
+{% block body %}
+{% if copying and not sources %}
+{% call ui.empty("Nie ma jeszcze czego skopiować") %}{{ ui.link_button("Dodaj inwestycję", "/pulpit/nowa") }}{% endcall %}
+{% else %}
+<form method="post" action="{{ "/pulpit/kopia" if copying else "/inwestycje" }}">
+  {% if copying %}
+  {{ ui.select("source", "Którą skopiować", sources, values.source, error=errors.source, id="nowa-source", autofocus=true) }}
+  {{ ui.field("name", "Nazwa nowej inwestycji", values.name, error=errors.name, id="nowa-name", required=true, maxlength=200, autocomplete="off") }}
+  {% else %}
+  {{ ui.field("name", "Nazwa", values.name, help="Tylko nazwa jest potrzebna. Projekt w PDF możesz dodać później albo wcale.", error=errors.name, id="nowa-name", required=true, maxlength=200, autocomplete="off", autofocus=true) }}
+  {% endif %}
+  {{ ui.select("client", "Klient", clients, values.client, error=errors.client, id="nowa-client") }}
+  {{ ui.field("address", "Adres budowy", values.address, id="nowa-address", autocomplete="off") }}
+  {{ ui.field("offer_due", "Oferta potrzebna do", values.offer_due, type="date", error=errors.offer_due, id="nowa-offer_due") }}
+  {% if copying %}
+  <fieldset class="pulpit-wybor">
+    <legend>Co skopiować</legend>
+    {{ ui.checkbox("scope", "Zakres prac", values.scope, id="nowa-scope") }}
+    {{ ui.checkbox("positions", "Pozycje z ilościami i dobranymi produktami", values.positions, id="nowa-positions") }}
+    <p class="note">Rysunki, sprawy i oferty zostają w starej inwestycji. Dobrane produkty trzeba zatwierdzić od nowa.</p>
+  </fieldset>
+  {% endif %}
+  {{ ui.button("Skopiuj" if copying else "Dodaj") }}
+</form>
+{% endif %}
+{% endblock %}
