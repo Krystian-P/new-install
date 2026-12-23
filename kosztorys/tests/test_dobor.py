@@ -16,6 +16,7 @@ from kosztorys.contracts import (
     Position,
     Price,
     Product,
+    Rule,
     Source,
     SourceKind,
 )
@@ -97,6 +98,9 @@ def test_waste_and_packages():
     piece = product(unit="szt.", package=Decimal(1))
     assert w.purchase(piece, [pipe(**one)]).bought == 1
     assert w.purchase(piece, [pipe(**one, waste=Decimal(5))]).bought == 2
+    assert w.need(pipe(**one, waste=Decimal(5))) == 2  # Każda pozycja zaokrągla się osobno.
+    assert w.purchase(piece, [pipe(**one, waste=Decimal(5)), pipe("b", **one, waste=Decimal(5))]).bought == 4
+    assert w.need(pipe(calculated=Decimal("10.111"))) == Decimal("10.62")
     assert w.purchase(product(), [pipe(calculated=None)]) is None
     assert w.purchase(piece, [pipe()]) is None
 
@@ -121,6 +125,15 @@ def test_price_is_newest_per_supplier_and_outdated_goes_last():
         price("trzecia", net="8", supplier="Trzecia", discount=Decimal(50)),
     )
     assert [p.id for p in w.prices(product())] == ["trzecia", "nowa", "druga"]
+
+
+def test_price_validity_comes_from_company_rules():
+    fresh, old = price("a", valid_on=date(2026, 9, 24)), price("b", valid_on=date(2026, 9, 23))
+    default = work()  # 90 dni
+    assert (default.outdated(fresh), default.outdated(old)) == (False, True)
+    rule = Rule(id="waznosc-ceny", name="Ważność ceny", value=Decimal(91), unit="dni")
+    longer = work(CompanySettings(rules=(rule,)))
+    assert not longer.outdated(old)
 
 
 def test_approved_choice_is_suggested_in_next_investment():

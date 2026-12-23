@@ -5,8 +5,8 @@ import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, timedelta
-from decimal import ROUND_CEILING, Decimal
+from datetime import date
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from functools import lru_cache
 
 from kosztorys.contracts import (
@@ -23,10 +23,9 @@ from kosztorys.contracts import (
 from kosztorys.heating_materials import cut_plan
 from kosztorys.repository import Repository
 
-# Cenniki producentów wychodzą zwykle raz w roku.
-PRICE_VALID = timedelta(days=365)
-# Od sztuk nie dolicza się zapasu z ustawień firmy: 5% od jednego rozdzielacza dałoby dwa.
-COUNTED = {"szt", "kpl", "komplet", "opak", "para"}
+# Termin ważności ceny ustala zasada firmy o tym identyfikatorze, w dniach.
+MAX_AGE_RULE, DEFAULT_MAX_AGE = "waznosc-ceny", 90
+PIECES = {"szt", "kpl"}
 
 _NUMBER = r"\d+(?:[.,]\d+)?"
 _OUTLETS = re.compile(r"(\d+)\s*(?:wyjsc|wyjscia|obieg)")
@@ -98,6 +97,25 @@ def signature(position: Position) -> tuple:
     """Pozycje o tym samym podpisie potrzebują tego samego produktu."""
     sizes = frozenset((key, _value(value)) for key, (_, value) in _sizes(position).items())
     return position.category, fold(position.name), _unit(position.unit), sizes
+
+
+def with_waste(position: Position, settings: CompanySettings) -> tuple[Decimal, Decimal | None]:
+    """Zapas w procentach i ilość z tym zapasem. Tak samo liczy ekran Materiały.
+
+    Zapas z ustawień firmy dotyczy tylko materiałów mierzonych, bo 5% od jednego
+    rozdzielacza dałoby dwa. Wpisany przy pozycji działa zawsze.
+    """
+    pieces = _unit(position.unit) in PIECES
+    waste = position.waste
+    if waste is None:
+        measured = position.kind is PositionKind.MATERIAL and not pieces
+        waste = settings.waste.get(position.category, Decimal(0)) if measured else Decimal(0)
+    if position.quantity is None:
+        return waste, None
+    amount = position.quantity * (100 + waste) / 100
+    if pieces:
+        return waste, amount.to_integral_value(ROUND_CEILING)
+    return waste, amount.quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
 @dataclass(frozen=True)
@@ -179,6 +197,9 @@ class Work:
         self._data = data
         self._investment = investment
         self.settings = data.get(CompanySettings, "firma") or CompanySettings()
+        self._max_age = next(
+            (int(r.value) for r in self.settings.rules if r.id == MAX_AGE_RULE), DEFAULT_MAX_AGE
+        )
         self.products = {p.id: p for p in data.all(Product)}
         self._prices = defaultdict(list)
         for price in data.all(Price):
@@ -206,7 +227,7 @@ class Work:
     # Ceny
 
     def outdated(self, price: Price) -> bool:
-        return price.valid_on < self.today - PRICE_VALID
+        return (self.today - price.valid_on).days > self._max_age
 
     def prices(self, product: Product) -> list[Price]:
         """Najnowsza cena od każdego dostawcy, najpierw aktualne i tanie."""
@@ -234,16 +255,10 @@ class Work:
     # Ilości
 
     def waste(self, position: Position) -> Decimal:
-        if position.waste is not None:
-            return position.waste
-        if _unit(position.unit) in COUNTED:
-            return Decimal(0)
-        return self.settings.waste.get(position.category, Decimal(0))
+        return with_waste(position, self.settings)[0]
 
     def need(self, position: Position) -> Decimal | None:
-        if position.quantity is None:
-            return None
-        return position.quantity * (100 + self.waste(position)) / 100
+        return with_waste(position, self.settings)[1]
 
     def purchase(self, product: Product, positions: Iterable[Position]) -> Purchase | None:
         positions = [p for p in positions if p.quantity is not None]
