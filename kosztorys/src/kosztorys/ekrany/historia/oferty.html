@@ -1,0 +1,18 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "historia/klocki.html" as my %}
+{% block title %}Porównanie ofert{% endblock %}
+{% block body %}
+<p><a href="{{ base }}">Wróć do historii</a></p>
+{% if not result %}
+{{ ui.empty("Nie ma jeszcze czego porównać", "Potrzebne są co najmniej dwie wersje oferty.") }}
+{% else %}
+<form class="row" method="get" action="{{ base }}/oferty">
+  {{ ui.select("od", "Przed", options, start.id) }}
+  {{ ui.select("do", "Po", options, end.id) }}
+  {{ ui.button("Porównaj") }}
+</form>
+{{ my.result(result, "Suma oferty netto") }}
+{% if details %}<h3>Inne zmiany</h3>{{ my.details(details) }}{% endif %}
+{% endif %}
+{% endblock %}
