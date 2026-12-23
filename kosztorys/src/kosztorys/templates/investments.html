@@ -7,7 +7,7 @@
   <button>Dodaj</button>
 </form>
 {% if rows %}
-<ul>{% for name, created_at in rows %}<li>{{ name }} ({{ created_at.strftime("%d.%m.%Y") }})</li>{% endfor %}</ul>
+<ul>{% for id, name, created_at in rows %}<li><a href="/inwestycje/{{ id }}">{{ name }}</a> ({{ created_at.strftime("%d.%m.%Y") }})</li>{% endfor %}</ul>
 {% else %}<p>Nie ma jeszcze żadnej inwestycji.</p>{% endif %}
 <form method="post" action="/wyloguj"><button>Wyloguj ({{ login }})</button></form>
 {% endblock %}

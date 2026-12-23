@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block body %}
+<p><a href="/">Wszystkie inwestycje</a></p>
+<h1>{{ investment[1] }}</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if can_upload %}
+<form method="post" action="/inwestycje/{{ investment[0] }}/pliki" enctype="multipart/form-data">
+  <label for="file">Projekt w PDF (do {{ max_mb }} MB)</label>
+  <input id="file" name="file" type="file" accept="application/pdf,.pdf" required>
+  <button>Wgraj plik</button>
+</form>
+{% else %}<p>Wgrywanie plików nie jest jeszcze włączone.</p>{% endif %}
+<h2>Pliki</h2>
+{% if files %}
+<ul>{% for id, name, size, created_at in files %}<li><a href="/pliki/{{ id }}">{{ name }}</a> ({{ "%.1f"|format(size / 1048576)|replace(".", ",") }} MB, {{ created_at.strftime("%d.%m.%Y") }})</li>{% endfor %}</ul>
+{% else %}<p>Nie ma jeszcze żadnego pliku.</p>{% endif %}
+{% endblock %}
