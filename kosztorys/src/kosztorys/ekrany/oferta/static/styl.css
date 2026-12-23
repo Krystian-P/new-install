@@ -1,0 +1,28 @@
+.oferta-wybrana { font-weight: 700; }
+.oferta-pole { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.oferta-pole input { width: 6.2rem; min-height: var(--touch); padding: .3rem .5rem; text-align: right; background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius); }
+.oferta-pole input:user-invalid { border: 2px solid var(--bad); }
+.oferta-usun { padding-inline: 0; }
+.oferta-zapis { position: sticky; bottom: 0; padding: .6rem 0; background: var(--bg); }
+.oferta-warunki { white-space: pre-line; }
+
+/* Podgląd jest kartką papieru, więc w obu motywach zostaje jasny. */
+.oferta-pasek { display: flex; flex-wrap: wrap; gap: .75rem; max-width: 60rem; margin: 0 auto; padding: 1rem; }
+.oferta-kartka {
+  color-scheme: light;
+  --bg: #fff; --surface: #fff; --text: #1a2430; --muted: #55616e; --line: #d3dae1; --accent: #1f4e78;
+  max-width: 60rem; margin: 0 auto 2rem; padding: 2rem; background: #fff; color: var(--text);
+}
+.oferta-kartka h2 { margin-top: 1.5rem; font-size: 1.1rem; }
+.oferta-kartka p { margin: .25rem 0; }
+.oferta-strony { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.oferta-razem { font-size: 1.3rem; font-weight: 700; text-align: right; }
+
+@media (max-width: 45rem) {
+  .oferta-zapis { bottom: calc(3.4rem + env(safe-area-inset-bottom)); }
+  .oferta-kartka { padding: 1.25rem 1rem; }
+}
+@media print {
+  .oferta-pasek { display: none; }
+  .oferta-kartka { padding: 0; }
+}

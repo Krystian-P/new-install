@@ -15,6 +15,7 @@ dependencies = [
     "psycopg[binary,pool]>=3.2",
     "pydantic>=2.7",
     "python-multipart>=0.0.18",
+    "reportlab>=4.2",
     "tzdata",
     "uvicorn>=0.30",
 ]
