@@ -1,0 +1,97 @@
+{# Opis obok rysunku: element, sprawa albo cała strona. Po każdej zmianie sam się odświeża. #}
+{% import "ui.html" as ui %}
+{% set query = {"dokument": document.id, "strona": number, "element": element.id if element else "", "sprawa": issue.id if issue else ""} %}
+<div data-element="{{ element.id if element }}" data-sprawa="{{ issue.id if issue }}"
+  hx-get="{{ base }}/szczegoly?{{ query|urlencode }}" hx-trigger="zmiana from:body" hx-target="#rysunki-szczegoly">
+{% if notice %}{{ ui.message(notice, "warning") }}{% endif %}
+
+{% if element %}
+<header class="rysunki-naglowek">
+  <h3 tabindex="-1">{{ "Notatka" if is_note else element.name or element.kind }}</h3>
+  <button class="button quiet" type="button" data-odznacz>Zamknij</button>
+</header>
+{% if is_note %}<p class="rysunki-notatka">{{ element.name }}</p>{% else %}
+<p>
+  {{ ui.badge(element.kind) }}
+  {% if element.category %}{{ ui.badge(element.category.label) }}{% endif %}
+  {% if element.manual %}{{ ui.badge("dorysowane ręcznie") }}{% endif %}
+</p>
+{% endif %}
+{% if element.rejected %}
+{{ ui.message("Ten element jest usunięty z rysunku.", "warning") }}
+<form method="post" action="{{ base }}/elementy/{{ element.id }}/przywroc" hx-post="{{ base }}/elementy/{{ element.id }}/przywroc" hx-disabled-elt="find button">{{ ui.button("Przywróć") }}</form>
+{% endif %}
+{% if not is_note %}
+<dl class="rysunki-wymiary">
+  {% if element.room and element.kind != "pomieszczenie" %}<dt>Pomieszczenie</dt><dd>{{ element.room }}</dd>{% endif %}
+  {% for label, unit, _, _, value in dimensions %}<dt>{{ label|capitalize }}</dt><dd>{{ value|liczba }} {{ unit }}</dd>{% endfor %}
+</dl>
+{% if not dimensions %}<p class="muted">Nie ma wymiarów.</p>{% endif %}
+<h4>Pozycje, które z tego wynikają</h4>
+{% if positions %}
+<ul class="rysunki-lista">
+  {% for p in positions %}<li><a href="{{ address(p) }}">{{ p.name }}</a> <b>{{ p.quantity|liczba }} {{ p.unit }}</b></li>{% endfor %}
+</ul>
+{% else %}<p class="muted">Żadna pozycja jeszcze z tego nie korzysta.</p>{% endif %}
+{% endif %}
+<div class="row">{{ ui.panels("element", investment.id, element.id) }}</div>
+{% if not element.rejected %}
+<details class="rysunki-poprawka">
+  <summary>{{ "Popraw notatkę" if is_note else "Popraw nazwę lub wymiary" }}</summary>
+  <form method="post" action="{{ base }}/elementy/{{ element.id }}" hx-post="{{ base }}/elementy/{{ element.id }}" hx-disabled-elt="find button">
+    {% if is_note %}{{ ui.textarea("nazwa", "Treść", element.name, required=true, maxlength=2000) }}
+    {% else %}{{ ui.field("nazwa", "Nazwa", element.name, required=true, maxlength=2000, autocomplete="off") }}
+    {% if element.kind != "pomieszczenie" %}
+    {{ ui.field("pomieszczenie", "Pomieszczenie", element.room, list="rysunki-pomieszczenia", maxlength=2000, autocomplete="off") }}
+    <datalist id="rysunki-pomieszczenia">{% for room in rooms %}<option value="{{ room }}"></option>{% endfor %}</datalist>
+    {% endif %}
+    {% for label, unit, key, text, _ in dimensions %}
+    <input type="hidden" name="nazwa_wymiaru" value="{{ key }}">
+    {{ ui.field("wymiar", label|capitalize, text, unit=unit, id="wymiar-" ~ loop.index, inputmode="decimal", autocomplete="off") }}
+    {% endfor %}
+    {% if dimensions %}<p class="note">Puste pole usuwa wymiar.{% if positions %} Zmiana wymiaru nie zmieni jeszcze ilości w pozycjach, popraw je w Materiałach.{% endif %}</p>{% endif %}
+    {% endif %}
+    <div class="row">{{ ui.button("Zapisz") }}</div>
+  </form>
+</details>
+<form method="post" action="{{ base }}/elementy/{{ element.id }}/usun" hx-post="{{ base }}/elementy/{{ element.id }}/usun" hx-disabled-elt="find button">
+  {{ ui.button("Usuń notatkę" if is_note else "Usuń z rysunku", "danger") }}
+</form>
+{% endif %}
+
+{% elif issue %}
+<header class="rysunki-naglowek">
+  <h3 tabindex="-1">{{ issue.title }}</h3>
+  <button class="button quiet" type="button" data-odznacz>Zamknij</button>
+</header>
+<p>{{ ui.badge(issue.kind, "warning") }} {{ ui.badge(issue.status) }}</p>
+{% if issue.description %}<p>{{ issue.description }}</p>{% endif %}
+<div class="row">{{ ui.link_button("Otwórz sprawę", address(issue), "primary") }}{{ ui.panels("sprawa", investment.id, issue.id) }}</div>
+
+{% else %}
+<h3 tabindex="-1">{{ document.name }}</h3>
+<p class="muted">{{ document.kind|capitalize }}{% if document.scale %}, skala 1:{{ document.scale }}{% endif %}</p>
+{% for note in document.reading_notes %}{{ ui.message(note, "warning") }}{% endfor %}
+{% if elements %}
+<p>Kliknij coś na rysunku, żeby zobaczyć wymiary i pozycje.</p>
+{% else %}{{ ui.message("Na tej stronie nie ma jeszcze zaznaczonych elementów. Możesz je dorysować.") }}{% endif %}
+{% if uncounted %}
+<h4>Bez pozycji: {{ uncounted|length }}</h4>
+<p class="note">Na rysunku są narysowane linią przerywaną.</p>
+<ul class="rysunki-lista">
+  {% for e in uncounted[:4] %}<li><a href="{{ address(e) }}">{{ e.name or e.kind }}</a></li>{% endfor %}
+  {% if uncounted|length > 4 %}<li class="muted">i {{ uncounted|length - 4 }} więcej</li>{% endif %}
+</ul>
+{% endif %}
+{% if issues %}
+<h4>Sprawy do ustalenia: {{ issues|length }}</h4>
+<ul class="rysunki-lista">
+  {% for i in issues %}<li><a href="{{ address(i) }}" data-sprawa-id="{{ i.id }}">{{ i.title }}</a></li>{% endfor %}
+</ul>
+{% endif %}
+<details class="rysunki-poprawka">
+  <summary>{{ "Popraw skalę" if document.scale else "Wpisz skalę" }}</summary>
+  {% include "rysunki/skala.html" %}
+</details>
+{% endif %}
+</div>
