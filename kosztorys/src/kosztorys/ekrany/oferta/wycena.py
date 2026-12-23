@@ -3,7 +3,7 @@
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
 from kosztorys.contracts import (
     Category,
@@ -21,7 +21,8 @@ from kosztorys.contracts import (
 GROSZ = Decimal("0.01")
 DEFAULT_VAT = Decimal(8)
 RATE = "stawka"  # atrybut pozycji: identyfikator stawki z ustawień firmy
-WHOLE = "Całość"
+WHOLE = "Całość"  # część oznaczająca całą kategorię
+PIECES = {"szt.", "szt", "kpl.", "kpl"}
 
 Costs = Mapping[str, Decimal | None]
 
@@ -112,26 +113,66 @@ def purchase_costs(
     return found
 
 
-def exclusions(positions: Iterable[Position], scope: Iterable[ScopeEntry]) -> tuple[str, ...]:
-    """Czego oferta nie obejmuje: prace innych, nieustalone i pozycje spoza zakresu."""
-    positions = list(positions)
-    performers = {(e.category, e.part): e.performer for e in scope}
-    offered = {(p.category, p.part) for p in positions if in_offer(p, performers)}
-    names = []
-    for (category, part), performer in performers.items():
-        if performer is Performer.OTHERS or (
-            performer is Performer.UNKNOWN and (category, part) not in offered
-        ):
-            names.append(category.label if part in ("", WHOLE) else f"{category.label}: {part}")
-    for p in positions:
-        if not p.in_scope and performers.get((p.category, p.part)) is not Performer.OTHERS:
-            names.append(f"{p.category.label}: {p.name}")
-    return tuple(dict.fromkeys(names))
+def quantity_with_waste(position: Position, waste: Mapping[Category, Decimal]) -> Decimal:
+    """Ilość z zapasem, tak samo jak w Materiałach. Do zamiany na wspólną funkcję rdzenia.
+
+    Zapas firmy dotyczy tylko materiałów mierzonych, a wpisany przy pozycji zawsze.
+    Sztuki zaokrąglają się w górę.
+    """
+    percent = position.waste
+    if percent is None:
+        measured = position.kind is PositionKind.MATERIAL and position.unit not in PIECES
+        percent = waste.get(position.category, Decimal(0)) if measured else Decimal(0)
+    value = (position.quantity or Decimal(0)) * (100 + percent) / 100
+    if position.unit in PIECES:
+        return value.to_integral_value(ROUND_CEILING)
+    return value.quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
-def in_offer(position: Position, performers: Mapping[tuple[Category, str], Performer]) -> bool:
-    others = performers.get((position.category, position.part)) is Performer.OTHERS
-    return position.in_scope and not others
+class Scope:
+    """Kto wykonuje prace. Reguły i nazwy takie same jak na ekranie Zakres.
+
+    Poza ofertą jest tylko to, co robi ktoś inny. Prace nieustalone zostają w sumie.
+    """
+
+    def __init__(self, entries: Iterable[ScopeEntry], positions: Iterable[Position]):
+        self._saved = {(e.category, _part(e.part)): e.performer for e in entries}
+        own = [(p.category, _part(p.part)) for p in positions]
+        self._parts = list(dict.fromkeys([*self._saved, *own]))
+
+    def _others(self, part: tuple[Category, str]) -> bool:
+        whole = self._saved.get((part[0], WHOLE))
+        return self._saved.get(part, whole) is Performer.OTHERS
+
+    def by_others(self, position: Position) -> bool:
+        return self._others((position.category, _part(position.part)))
+
+    def includes(self, position: Position) -> bool:
+        return position.in_scope and not self.by_others(position)
+
+    def exclusions(self) -> tuple[str, ...]:
+        """Czego oferta nie obejmuje."""
+        found = []
+        for category in Category:
+            # Całość na końcu, bo obok innych części oznacza pozostałe prace.
+            parts = sorted((p for p in self._parts if p[0] is category), key=lambda p: (p[1] == WHOLE, p[1]))
+            out = [name for _, name in filter(self._others, parts)]
+            if out and len(out) == len(parts):
+                found.append(category.label)
+            else:
+                found += [f"{category.label}: {_in_sentence(name)}" for name in out]
+        return tuple(found)
+
+
+def _part(text: str) -> str:
+    text = " ".join(text.split())
+    return WHOLE if text.casefold() in ("", WHOLE.casefold()) else text
+
+
+def _in_sentence(part: str) -> str:
+    if part == WHOLE:
+        return "pozostałe prace"
+    return part[0].lower() + part[1:] if part[1:2].islower() else part  # „WC” zostaje „WC”
 
 
 @dataclass(frozen=True)
@@ -144,7 +185,8 @@ class Draft:
 
 def rebuild(
     positions: Iterable[Position],
-    scope: Iterable[ScopeEntry],
+    scope: Scope,
+    waste: Mapping[Category, Decimal],
     live: Costs,
     margins: Mapping[Category, Decimal],
     old: Draft = Draft((), {}),
@@ -153,12 +195,11 @@ def rebuild(
 
     Wiersz, który już był, zachowuje swój narzut i VAT. Nowy dostaje narzut kategorii.
     """
-    performers = {(e.category, e.part): e.performer for e in scope}
     before = {line.position_id: line for line in old.lines if line.position_id}
     lines, costs = [], {}
     for p in positions:
-        quantity = (p.quantity or Decimal(0)).quantize(Decimal("0.001"), ROUND_HALF_UP)
-        if not in_offer(p, performers) or quantity <= 0:
+        quantity = quantity_with_waste(p, waste)
+        if not scope.includes(p) or quantity <= 0:
             continue
         line, was, now = before.get(p.id), old.costs.get(p.id), live.get(p.id)
         cost = was if now is None else now

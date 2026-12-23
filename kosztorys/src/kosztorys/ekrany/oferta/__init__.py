@@ -156,7 +156,8 @@ class Desk:
         self.store: Store = store_for(request)
         self.settings = data.get(CompanySettings, "firma") or CompanySettings()
         self.positions = data.all(Position, investment.id)
-        self.scope = data.all(ScopeEntry, investment.id)
+        self.entries = data.all(ScopeEntry, investment.id)
+        self.scope = wycena.Scope(self.entries, self.positions)
         self.live = wycena.purchase_costs(
             self.positions, data.all(Match, investment.id), data.all(Product),
             data.all(Price), self.settings,
@@ -196,7 +197,8 @@ class Desk:
 
     def rebuilt(self, view: View) -> wycena.Draft:
         return wycena.rebuild(
-            self.positions, self.scope, self.live, self.margins(view.offer), view.draft
+            self.positions, self.scope, self.settings.waste, self.live,
+            self.margins(view.offer), view.draft,
         )
 
     def margins(self, offer: Offer | None = None) -> dict[Category, Decimal]:
@@ -204,13 +206,10 @@ class Desk:
         default = {c: settings.margins.get(c, settings.default_margin) for c in Category}
         return default | (offer.margins if offer else {})
 
-    def exclusions(self) -> tuple[str, ...]:
-        return wycena.exclusions(self.positions, self.scope)
-
     def changes(self, view: View) -> list[str]:
         """Co w kosztorysie jest inne niż w tej wersji roboczej."""
         found = wycena.differences(view.draft, self.rebuilt(view))
-        if self.exclusions() != view.offer.exclusions:
+        if self.scope.exclusions() != view.offer.exclusions:
             found.append("inny zakres prac")
         return found
 
@@ -244,16 +243,15 @@ class Desk:
 
     def problems(self, view: View) -> list[str]:
         """Co sprawdzić przed wydaniem. Nic z tego nie blokuje pracy."""
-        performers = {(e.category, e.part): e.performer for e in self.scope}
-        without_quantity = sum(
-            wycena.in_offer(p, performers) and not p.quantity for p in self.positions
-        )
-        unknown = [e for e in self.scope if e.performer is Performer.UNKNOWN]
+        without_quantity = sum(self.scope.includes(p) and not p.quantity for p in self.positions)
+        left_out = sum(not p.in_scope and not self.scope.by_others(p) for p in self.positions)
+        unknown = [e for e in self.entries if e.performer is Performer.UNKNOWN]
         free = sum(line.price == 0 for line in view.offer.lines)
         copy = self.as_issued(view)
         found = [
             free and f"Pozycje z ceną 0 zł: {free}.",
             without_quantity and f"Pozycje bez ilości, których nie ma w ofercie: {without_quantity}.",
+            left_out and f"Pozycje wyłączone osobno, o których oferta nie mówi: {left_out}.",
             *(f"Nie ustalono, kto wykonuje: {e.category.label}, {e.part}." for e in unknown),
             not copy.buyer.name and "Inwestycja nie ma klienta.",
             not copy.seller.name and "W ustawieniach brakuje nazwy firmy.",
@@ -342,11 +340,13 @@ def create(desk: OneDesk, z: Text = "", name: Text = ""):
         name=name.strip(), margins=desk.margins(source and source.offer),
         terms=source.offer.terms if source else "Oferta ważna 30 dni.",
         lines=source.offer.lines if source else (),
-        exclusions=source.offer.exclusions if source else desk.exclusions(),
+        exclusions=source.offer.exclusions if source else desk.scope.exclusions(),
     )
     costs = source.draft.costs if source else {}
     if source is None:
-        first = wycena.rebuild(desk.positions, desk.scope, desk.live, offer.margins)
+        first = wycena.rebuild(
+            desk.positions, desk.scope, desk.settings.waste, desk.live, offer.margins
+        )
         offer, costs = offer.model_copy(update={"lines": first.lines}), first.costs
     desk.store.remember(
         desk.investment.id, offer.id, source.detail if source else Detail.POSITIONS,
@@ -421,8 +421,10 @@ def add_labour(
         entered=amount, unit=chosen.unit, certainty=Certainty.MANUAL,
         sources=(Source(kind=SourceKind.MANUAL, description="Dodane w ofercie"),),
     )
+    if not desk.scope.includes(position):
+        raise Conflict("Te prace wykonuje ktoś inny. Zmień najpierw zakres prac.")
     added = wycena.rebuild(
-        [position], (), {position.id: chosen.price}, desk.margins(view.offer), view.draft
+        [position], desk.scope, {}, {position.id: chosen.price}, desk.margins(view.offer), view.draft
     )
     line = next(line for line in added.lines if line.position_id == position.id)
     return desk.save(
@@ -467,7 +469,7 @@ def update(desk: OneDesk, offer_id: str):
     new = desk.rebuilt(view)
     return desk.save(
         view, "przeliczono według kosztorysu", costs=new.costs, lines=new.lines,
-        exclusions=desk.exclusions(),
+        exclusions=desk.scope.exclusions(),
     )
 
 

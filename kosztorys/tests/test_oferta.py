@@ -139,19 +139,22 @@ def position(id="p", **more):
     } | more)
 
 
+ALL = wycena.Scope((), ())  # nic nie robi ktoś inny
+
+
 def test_rebuild_keeps_own_margin_and_follows_purchase_price():
     margins = {Category.HEATING: D(20)}
-    first = wycena.rebuild([position("a"), position("b"), position("c")], (), {"a": D(3), "b": D(3)}, margins)
+    first = wycena.rebuild([position("a"), position("b"), position("c")], ALL, {}, {"a": D(3), "b": D(3)}, margins)
     assert [x.price for x in first.lines] == [D("3.60"), D("3.60"), 0]
     own = first.lines[1].model_copy(update={"price": D("4.50"), "vat": D(23)})
     old = wycena.Draft((first.lines[0], own, first.lines[2]), first.costs)
     now = [position("a", entered=D(12)), position("b"), position("c")]
-    new = wycena.rebuild(now, (), {"a": D(4), "b": D(4), "c": D(1)}, margins, old)
+    new = wycena.rebuild(now, ALL, {}, {"a": D(4), "b": D(4), "c": D(1)}, margins, old)
     assert [x.price for x in new.lines] == [D("4.80"), D("6.00"), D("1.20")]
     assert (new.lines[0].quantity, new.lines[1].vat) == (12, 23)
     assert wycena.differences(old, new) == ["inne ilości: 1", "inne ceny zakupu: 3"]
-    assert wycena.rebuild(now, (), {}, margins, new).lines == new.lines
-    assert not wycena.rebuild([position(calculated=None)], (), {}, margins).lines
+    assert wycena.rebuild(now, ALL, {}, {}, margins, new).lines == new.lines
+    assert not wycena.rebuild([position(calculated=None)], ALL, {}, {}, margins).lines
 
 
 def test_margin_is_shown_as_it_was_set():
@@ -162,24 +165,44 @@ def test_margin_is_shown_as_it_was_set():
     assert text("4.00", "25.5") == "33,3"
 
 
-def test_scope_decides_what_is_excluded():
-    def entry(part, performer):
-        id = part.encode().hex()
-        return ScopeEntry(id=id, investment_id=1, category=Category.HEATING, part=part, performer=performer)
+def scope_entry(part, performer, category=Category.HEATING):
+    id = f"{category}{part}".encode().hex()
+    return ScopeEntry(id=id, investment_id=1, category=category, part=part, performer=performer)
 
-    scope = [
-        entry("Wylewka", Performer.OTHERS), entry("Całość", Performer.OTHERS),
-        entry("Próba", Performer.UNKNOWN), entry("Rury", Performer.UNKNOWN), entry("Montaż", Performer.US),
+
+def test_only_work_done_by_others_is_excluded():
+    entries = [
+        scope_entry("Wylewka", Performer.OTHERS), scope_entry("Rury", Performer.UNKNOWN),
+        scope_entry("Całość", Performer.OTHERS), scope_entry("", Performer.OTHERS, Category.SEWAGE),
+        scope_entry("Całość", Performer.UNKNOWN, Category.VENTILATION),
     ]
     positions = [
-        position("a", part="Wylewka"), position("b", part="Rury"),
-        position("c", name="Grzejnik", in_scope=False),
+        position("a", part="Wylewka"), position("b", part="Rury"), position("c", part="WC"), position("d"),
+        position("e", category=Category.SEWAGE), position("f", category=Category.VENTILATION),
+        position("g", part="Rury", in_scope=False),
     ]
-    assert wycena.exclusions(positions, scope) == (
-        "Ogrzewanie: Wylewka", "Ogrzewanie", "Ogrzewanie: Próba", "Ogrzewanie: Grzejnik",
+    scope = wycena.Scope(entries, positions)
+    # Wpis o całej kategorii obejmuje części bez własnego wpisu.
+    assert scope.exclusions() == (
+        "Kanalizacja w budynku", "Ogrzewanie: WC", "Ogrzewanie: wylewka", "Ogrzewanie: pozostałe prace",
     )
-    lines = wycena.rebuild(positions, scope, {}, {}).lines
-    assert [x.position_id for x in lines] == ["b"]
+    lines = wycena.rebuild(positions, scope, {}, {}, {}).lines
+    assert [x.position_id for x in lines] == ["b", "f"]
+
+
+def test_quantity_includes_waste():
+    waste = {Category.HEATING: D(5)}
+
+    def quantity(**more):
+        return wycena.quantity_with_waste(position(**more), waste)
+
+    assert quantity() == D("10.5")
+    assert quantity(calculated=D("7.777")) == D("8.17")
+    assert quantity(unit="szt.") == 10  # Zapas firmy nie dotyczy sztuk.
+    assert quantity(unit="szt.", waste=D(5)) == 11  # Wpisany przy pozycji działa zawsze.
+    assert quantity(waste=D(0)) == 10
+    assert quantity(kind=PositionKind.LABOUR, unit="godz.") == 10
+    assert quantity(calculated=None) == 0
 
 
 def test_price_for_other_unit_is_not_used():
@@ -274,7 +297,7 @@ def test_client_never_sees_purchase_prices_or_margin(c, detail):
             assert ("Rozdzielacz, 8 wyjść" in place) == (detail is Detail.POSITIONS)
             assert ("458,34" in place) == (detail is Detail.POSITIONS)
             assert ("Kanalizacja w budynku" in place) == (detail is not Detail.TOTAL)
-            assert "Ogrzewanie: Wylewka" in place and "Anna Przykładowa" in place
+            assert "Ogrzewanie: wylewka" in place and "Anna Przykładowa" in place
 
 
 # Ekran
@@ -285,10 +308,10 @@ def test_new_offer_uses_scope_matches_and_company_margins(c):
     id = new_offer(c)
     new = offer(id)
     assert (new.version, new.status) == (3, OfferStatus.DRAFT)
-    assert (line(id).quantity, line(id).price) == (150, D("3.54"))
+    assert (line(id).quantity, line(id).price) == (D("157.5"), D("3.54"))
     assert line(id, MANIFOLD).price == D("849.60")
     assert line(id, "wlasna.2").price == D("720.00")  # Sprzęt ze stawek, narzut domyślny 20%.
-    assert new.exclusions == ("Ogrzewanie: Wylewka", "Gruntowa pompa ciepła: Odwierty")
+    assert new.exclusions == ("Ogrzewanie: wylewka", "Gruntowa pompa ciepła: odwierty")
     assert not {"Wylewka", "Sonda pionowa 40 x 3,7"} & {x.name for x in new.lines}
 
 
@@ -343,6 +366,9 @@ def test_labour_is_position_and_one_change(c):
     c.post(re.search(r'action="(/cofnij/\d+)"', r.text)[1])
     assert app.state.data.get(Position, added.position_id, 1) is None
     assert added not in offer(id).lines
+    data = app.state.data
+    data.change(WHO, "Zakres", Save(scope_entry("Całość", Performer.OTHERS, Category.RAINWATER)))
+    assert c.post(f"{URL}/{id}/robocizna", data=form | {"category": "deszczowka"}).status_code == 409
     c.post(f"{URL}/{id}/robocizna", data=form)
     c.post(f"{URL}/{id}/robocizna/usun", data={"position_id": offer(id).lines[-1].position_id})
     assert not [p for p in app.state.data.all(Position, 1) if p.id.startswith("oferta.")]

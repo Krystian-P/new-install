@@ -41,7 +41,7 @@
   <div><dt>Brutto</dt><dd>{{ totals.gross|kwota }}</dd></div>
   <div><dt>Zysk, widzi go tylko firma</dt><dd>{{ view.profit|kwota }}</dd></div>
 </dl>
-<p class="muted">Zysk to cena sprzedaży bez ceny zakupu. Nie uwzględnia zapasu materiału.{% if view.without_cost %} Nie obejmuje pozycji bez ceny zakupu: {{ view.without_cost }}.{% endif %}</p>
+<p class="muted">Zysk to cena sprzedaży bez ceny zakupu. Ilości zawierają zapas materiału.{% if view.without_cost %} Nie obejmuje pozycji bez ceny zakupu: {{ view.without_cost }}.{% endif %}</p>
 
 {% if view.editable %}
 {% if changes %}
