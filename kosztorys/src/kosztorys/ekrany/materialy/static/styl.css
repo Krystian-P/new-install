@@ -1,0 +1,96 @@
+.materialy-ukryte { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.materialy-pasek { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
+.materialy-akcje { display: flex; flex-wrap: wrap; gap: .5rem; }
+.materialy-grupy { display: flex; border: 1px solid var(--control); border-radius: var(--radius); overflow: hidden; }
+.materialy-grupy a { display: flex; align-items: center; min-height: var(--touch); padding: .3rem .9rem; background: var(--surface); text-decoration: none; }
+.materialy-grupy a + a { border-left: 1px solid var(--control); }
+.materialy-grupy a:focus-visible { outline-offset: -3px; }
+.materialy-grupy a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.materialy-grupy a[aria-current]:focus-visible { outline-color: var(--on-accent); }
+.materialy-pomoc summary { display: inline-flex; align-items: center; min-height: var(--touch); color: var(--accent); cursor: pointer; }
+.materialy-pomoc ul { margin: 0 0 1rem; }
+.materialy-stan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; padding-left: .7rem; }
+
+.materialy-zbiorcze { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .6rem .8rem; background: var(--surface); border: 2px solid var(--accent); border-radius: var(--radius); }
+.materialy-zbiorcze select, .materialy-zbiorcze input { min-height: var(--touch); padding: .4rem .6rem; background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius); }
+.materialy-zbiorcze input { width: 7rem; }
+
+.materialy-tabela { margin-top: .25rem; }
+.materialy-tabela thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: inset 0 -1px var(--line); }
+.materialy-tabela td, .materialy-tabela thead th { padding: .4rem .6rem; }
+.materialy-grupa th { background: var(--bg); color: var(--text); font-size: 1.1rem; padding-top: 1rem; }
+.materialy-tabela [data-kol] { scroll-margin-block: 9rem; }
+.materialy-wybor { width: 3rem; }
+td.materialy-wybor label { display: flex; align-items: center; justify-content: center; min-height: var(--touch); min-width: 2rem; }
+.materialy-wybor input { width: 1.4rem; height: 1.4rem; accent-color: var(--accent); }
+.materialy-opis { min-width: 13rem; }
+.materialy-nazwa { display: block; width: 100%; min-height: var(--touch); padding: .3rem 0 .3rem 1.4rem; position: relative; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.materialy-nazwa::before { content: ""; position: absolute; left: .2rem; top: 1.05rem; border: .35rem solid transparent; border-left-color: var(--accent); }
+.materialy-nazwa[aria-expanded="true"]::before { transform: rotate(90deg); transform-origin: 25% 50%; }
+.materialy-podpis { color: var(--muted); font-size: 1rem; }
+.materialy-opis .materialy-podpis { padding-left: 1.4rem; }
+.materialy-pole { display: inline-flex; align-items: center; gap: .4rem; }
+.materialy-pole input { width: 6.5rem; min-height: var(--touch); padding: .3rem .5rem; text-align: right; background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius); font-variant-numeric: tabular-nums; }
+.materialy-zapas input { width: 4rem; }
+.materialy-pole input::placeholder { color: var(--muted); opacity: 1; font-style: italic; }
+.materialy-pole .materialy-reczna { border: 2px solid var(--accent); font-weight: 700; }
+.materialy-pole [aria-invalid] { border: 2px solid var(--bad); background: var(--bad-soft); }
+.materialy-jednostka { min-width: 2.6rem; text-align: left; overflow-wrap: normal; }
+.materialy-zapas .materialy-jednostka { min-width: 0; }
+.materialy-maly { border: 0; background: none; padding: .3rem .2rem; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
+td.materialy-razem { padding-top: .95rem; font-weight: 600; white-space: nowrap; }
+td.materialy-skad { min-width: 7.2rem; padding-top: .8rem; overflow-wrap: normal; }
+.materialy-rysunek { display: block; width: fit-content; padding: .3rem 0; }
+td.materialy-produkt { min-width: 10rem; padding-top: .8rem; }
+.materialy-panele { display: flex; flex-wrap: wrap; gap: .4rem; }
+.materialy-panele .button { padding: .2rem .7rem; }
+.materialy-poza .materialy-nazwa, .materialy-poza .materialy-razem { color: var(--muted); font-weight: 400; }
+.materialy-tabela tbody:has([data-kol="wybor"]:checked) > tr, .materialy-wskazana > .materialy-wiersz { background: var(--accent-soft); }
+.materialy-szczegoly > td { padding: .25rem 1.5rem 1.25rem 4.5rem; border-left: 4px solid var(--accent); }
+
+@media (max-width: 62rem) {
+  .materialy-tabela td, .materialy-tabela thead th { padding-inline: .35rem; }
+  .materialy-pole input { width: 5rem; }
+  .materialy-zapas input { width: 3.5rem; }
+  td.materialy-produkt { min-width: 8rem; }
+  .materialy-opis { min-width: 9rem; }
+}
+@media (max-width: 45rem) {
+  .materialy-grupy { width: 100%; }
+  .materialy-grupy a { flex: 1 1 auto; justify-content: center; padding-inline: .2rem; font-size: .9rem; overflow-wrap: normal; }
+  .materialy-akcje .button { flex: 1 1 auto; }
+  .materialy-tabela tbody, .materialy-tabela .materialy-grupa th { display: block; }
+  .materialy-tabela .materialy-grupa tr { padding: 0; }
+  .materialy-tabela .materialy-wiersz { display: grid; grid-template-columns: 2.75rem 1fr 1fr; gap: .25rem .75rem; padding: .6rem .75rem; }
+  .materialy-tabela .materialy-wiersz td { display: block; padding: 0; text-align: left; width: auto; min-width: 0; }
+  .materialy-tabela .materialy-wiersz td.materialy-opis { grid-column: 2 / -1; }
+  .materialy-tabela .materialy-wiersz td.materialy-opis::before, .materialy-tabela .materialy-wybor::before, .materialy-tabela .materialy-szczegoly td::before { content: none; }
+  .materialy-tabela .materialy-wiersz td[data-label]::before { display: block; font-size: 1rem; }
+  .materialy-tabela .materialy-ilosc { grid-column: 1 / 3; }
+  .materialy-tabela .materialy-razem, .materialy-tabela .materialy-skad { grid-column: 1 / 3; }
+  .materialy-tabela .materialy-produkt { grid-column: 1 / -1; }
+  .materialy-tabela .materialy-zapas, .materialy-tabela .materialy-skad { grid-column: 3; }
+  .materialy-tabela .materialy-szczegoly { padding: 0; }
+  .materialy-tabela .materialy-szczegoly > td { display: block; text-align: left; padding: .25rem 1rem 1rem; }
+  .materialy-zbiorcze { gap: .4rem; }
+  .materialy-zbiorcze select { flex: 1 1 12rem; min-width: 0; }
+  .materialy-zbiorcze input { width: 4.5rem; }
+  .materialy-zbiorcze .button { padding-inline: .8rem; }
+}
+
+@page { size: A4 landscape; margin: 12mm; }
+@media print {
+  :root:root:root { color-scheme: light; --bg: #fff; --surface: #fff; --text: #000; --muted: #444; --line: #bbb; --control: #777; --accent: #000; --accent-soft: #fff; --good: #000; --good-soft: #fff; --warning: #000; --warning-soft: #fff; --bad: #000; --bad-soft: #fff; }
+  body { font-size: 10pt; }
+  main { max-width: none; padding: 0; }
+  .investment { border: 0; padding: 0; }
+  .investment-title { padding: 0; }
+  .materialy-pasek, .materialy-filtry, .materialy-pomoc, .materialy-stan, .materialy-zbiorcze, .materialy-wybor, .materialy-panele, .materialy-rysunek, .materialy-maly, .materialy-szczegoly form, .materialy-nazwa::before { display: none !important; }
+  .materialy-tabela thead th { position: static; }
+  .materialy-tabela tr { break-inside: avoid; }
+  .materialy-grupa { break-after: avoid; }
+  .materialy-tabela td, .materialy-tabela td.materialy-razem, .materialy-tabela td.materialy-skad, .materialy-tabela td.materialy-produkt { padding: .2rem .4rem; }
+  .materialy-nazwa, .materialy-opis .materialy-podpis { min-height: 0; padding: 0; }
+  .materialy-pole input, .materialy-pole .materialy-reczna { min-height: 0; padding: 0; border: 0; }
+  .badge { padding: 0; }
+}

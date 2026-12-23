@@ -1,0 +1,66 @@
+{% extends layout %}
+{% import "ui.html" as ui with context %}{% import "materialy/makra.html" as m with context %}
+{% block title %}Materiały{% endblock %}
+{% block body %}
+{% set base = "/inwestycje/" ~ investment.id ~ "/materialy" %}
+<div id="materialy" data-adres="{{ base }}" data-grupa="{{ grouping }}"{% if opened %} data-pozycja="{{ opened.id }}"{% endif %}>
+{% if missing %}{{ ui.message("Tej pozycji już nie ma. Mogła zostać usunięta.", "warning") }}{% endif %}
+{% if groups %}
+<div class="materialy-pasek">
+  <nav class="materialy-grupy" aria-label="Podział listy">
+    {% for key, label in groupings.items() %}<a href="{{ base }}?{{ {"grupa": key, "szukaj": search, "pokaz": chosen}|urlencode }}"{% if key == grouping %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <div class="materialy-akcje">
+    {{ ui.button("Dodaj pozycję", type="button", attrs={"data-open": "materialy-dodaj"}) }}
+    {{ ui.button("Cofnij", "secondary", "button", id="materialy-cofnij", disabled=true, title="Ctrl+Z") }}
+    {{ ui.button("Ponów", "secondary", "button", id="materialy-ponow", disabled=true, title="Ctrl+Y") }}
+    {{ ui.button("Drukuj", "secondary", "button", id="materialy-drukuj") }}
+    {{ ui.link_button("Pobierz Excel", base ~ "/arkusz?grupa=" ~ grouping, download=true) }}
+  </div>
+</div>
+<div class="row materialy-filtry">
+  {{ ui.field("szukaj", "Szukaj", search, "search", id="materialy-szukaj", autocomplete="off") }}
+  {{ ui.select("pokaz", "Pokaż", filters, chosen, id="materialy-pokaz", autocomplete="off") }}
+</div>
+<details class="materialy-pomoc"><summary>Praca z klawiatury</summary>
+  <ul>
+    <li><b>Enter</b> albo <b>strzałka w dół</b> zapisuje i przechodzi do następnej pozycji. <b>Strzałka w górę</b> wraca do poprzedniej.</li>
+    <li><b>Tab</b> przechodzi dalej w tym samym wierszu. <b>Esc</b> przywraca wartość sprzed pisania.</li>
+    <li>Puste pole ilości przywraca ilość programu, a puste pole zapasu przywraca zapas z ustawień firmy.</li>
+    <li><b>Ctrl+Z</b> cofa ostatnią zmianę, <b>Ctrl+Y</b> ją ponawia.</li>
+    <li><b>Spacja</b> zaznacza wiersz, <b>Shift ze strzałką</b> zaznacza kolejne. <b>Enter</b> na zaznaczeniu przechodzi do zmiany wielu pozycji naraz.</li>
+  </ul>
+</details>
+<div class="materialy-stan">
+  {{ ui.checkbox("wszystkie", "Zaznacz wszystkie widoczne", id="materialy-wszystkie", autocomplete="off") }}
+  <span id="materialy-licznik" role="status"></span>
+</div>
+<form class="materialy-zbiorcze" id="materialy-zbiorcze" aria-label="Zmiana zaznaczonych pozycji" hidden>
+  <b id="materialy-zaznaczono"></b>
+  <select id="materialy-dzialanie" aria-label="Co zrobić z zaznaczonymi" autocomplete="off">
+    <option value="zapas">Ustaw zapas, %</option>
+    <option value="procent">Zmień ilość o, %</option>
+    <option value="ilosc">Wpisz ilość</option>
+    <option value="przywroc">Przywróć ilość programu</option>
+    <option value="usun">Usuń własne pozycje</option>
+  </select>
+  <input id="materialy-wartosc" type="text" inputmode="text" aria-label="Wartość" autocomplete="off">
+  {{ ui.button("Zastosuj") }}
+  {{ ui.button("Odznacz", "quiet", "button", id="materialy-odznacz") }}
+</form>
+{# Rdzeń szuka hx-trigger, żeby nie przeładowywać strony. Listę odświeża skrypt.js. #}
+<div id="materialy-lista" hx-trigger="zmiana from:body">{% include "materialy/lista.html" %}</div>
+<div id="materialy-nic" hidden>{{ ui.empty("Żadna pozycja nie pasuje", "Zmień szukany tekst albo wybierz „Wszystkie pozycje”.") }}</div>
+{% else %}
+{% call ui.empty("Nie ma jeszcze żadnej pozycji", "Dodaj pierwszą ręcznie albo wgraj projekt w zakładce Dokumenty.") %}{{ ui.button("Dodaj pozycję", type="button", attrs={"data-open": "materialy-dodaj"}) }}{% endcall %}
+{% endif %}
+{% call ui.window("materialy-dodaj", "Nowa pozycja") %}
+<form method="post" action="{{ base }}/dodaj" data-materialy-formularz>
+  {% call m.description("nowa-", categories, kinds) %}{{ ui.field("ilosc", "Ilość", id="nowa-ilosc", inputmode="decimal", autocomplete="off") }}{% endcall %}
+  {{ ui.button("Dodaj") }}
+</form>
+{% endcall %}
+<datalist id="materialy-stawki">{% for rate in rates %}<option value="{{ rate.name }}">{% endfor %}</datalist>
+<datalist id="materialy-jednostki">{% for unit in ["szt.", "m", "m²", "m³", "l", "kg", "kpl.", "godz.", "dzień"] %}<option value="{{ unit }}">{% endfor %}</datalist>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% import "materialy/makra.html" as m with context %}
+<table class="table materialy-tabela" role="table">
+  <caption class="materialy-ukryte">Pozycje kosztorysu</caption>
+  <thead role="rowgroup"><tr role="row">
+    <th role="columnheader" scope="col" class="materialy-wybor"><span class="materialy-ukryte">Wybór</span></th>
+    <th role="columnheader" scope="col">Nazwa</th>
+    <th role="columnheader" scope="col" class="number">Ilość</th>
+    <th role="columnheader" scope="col" class="number">Zapas</th>
+    <th role="columnheader" scope="col" class="number">Razem</th>
+    <th role="columnheader" scope="col">Skąd</th>
+    <th role="columnheader" scope="col">Produkt i cena</th>
+  </tr></thead>
+  {% for group in groups %}
+  <tbody role="rowgroup" class="materialy-grupa" data-id="grupa:{{ group.key }}"><tr role="row"><th role="rowheader" colspan="7" scope="colgroup">{{ group.label }} <span class="muted">({{ group.rows|length }})</span></th></tr></tbody>
+  {% for row in group.rows %}{% set is_open = opened is not none and opened.id == row.position.id %}
+  <tbody role="rowgroup" data-id="{{ row.position.id }}">{{ m.row(row, investment, is_open) }}
+    {%- if is_open %}<tr role="row" class="materialy-szczegoly"><td role="cell" colspan="7">{% include "materialy/szczegoly.html" %}</td></tr>{% endif %}</tbody>
+  {% endfor %}
+  {% endfor %}
+</table>
