@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Kosztorys</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/logowanie">
+  <label for="login">Login</label>
+  <input id="login" name="login" autocomplete="username" required maxlength="200">
+  <label for="password">Hasło</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200">
+  <button>Zaloguj</button>
+</form>
+{% endblock %}
