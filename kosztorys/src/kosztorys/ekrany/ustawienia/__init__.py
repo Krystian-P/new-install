@@ -1,4 +1,4 @@
-"""Ustawienia firmy: dane, stawki, narzuty i zapasy, zasady montażu, typowe zakresy.
+"""Ustawienia firmy: dane, stawki, narzuty i zapasy, zasady, typowe zakresy.
 
 Każdy formularz zapisuje tylko swoje pole ustawień. Zmianę, która wpływa na liczenie,
 poprzedza podgląd z listą otwartych inwestycji.
@@ -301,7 +301,7 @@ def save_percents(request: Request, user: User, data: Data, settings: Settings, 
     return _store(request, user, data, what, **edited)
 
 
-# Zasady montażu
+# Zasady firmy
 
 
 def _rule_version(settings: CompanySettings, id: str) -> tuple:
@@ -333,7 +333,7 @@ def save_rule(request: Request, user: User, data: Data, settings: Settings, form
     old, own = found
     errors = Errors()
     value = errors.number(
-        "value", form.get("value", ""), 1_000_000, positive=True, whole=old.unit == "szt."
+        "value", form.get("value", ""), 1_000_000, positive=True, whole=old.unit in ("szt.", "dni")
     )
     step = form.get("krok", PREVIEW)
     if errors or step == EDIT:
@@ -342,7 +342,7 @@ def save_rule(request: Request, user: User, data: Data, settings: Settings, form
         return _rule_form(request, form, rule=old, own=own, unchanged=True)
     before, after = (f"{number(v)} {old.unit}" for v in (old.value, value))
     if step != SAVE and value != old.value:
-        return _preview(request, data, form, [(old.name, before, after)], concerns_rule(id))
+        return _preview(request, data, form, [(old.name, before, after)], concerns_rule(id, data))
     new = old.model_copy(update={"value": value})
     what = f"Zmieniono zasadę „{old.name}” z {before} na {after}"
     if value == old.value:

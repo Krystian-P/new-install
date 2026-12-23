@@ -12,6 +12,7 @@ from kosztorys.contracts import (
     CompanySettings,
     Investment,
     InvestmentStatus,
+    Match,
     Position,
     PositionKind,
     Rule,
@@ -27,7 +28,7 @@ class Known:
     """Zasada, którą zna program, razem z wartością przyjmowaną bez ustawień."""
 
     rule: Rule
-    category: Category
+    category: Category | None  # brak oznacza, że zasada dotyczy cen
     help: str
 
 
@@ -43,6 +44,11 @@ KNOWN = {
             Rule(id="silowniki-skrzynka", name="Siłowników na skrzynkę",
                  value=Decimal(Assumptions.box_actuators), unit="szt."),
             Category.HEATING, "Z tego wynika liczba skrzynek połączeniowych.",
+        ),
+        # Tę zasadę czytają po identyfikatorze pulpit i katalog.
+        Known(
+            Rule(id="waznosc-ceny", name="Ważność ceny z hurtowni", value=Decimal(90), unit="dni"),
+            None, "Starszą cenę program oznacza jako nieaktualną.",
         ),
     )
 }
@@ -83,9 +89,14 @@ def concerns_rates(kinds: Iterable[PositionKind]) -> Callable[[Position], bool]:
     return lambda position: position.kind in kinds
 
 
-def concerns_rule(id: str) -> Callable[[Position], bool]:
+def concerns_rule(id: str, data: Repository) -> Callable[[Position], bool]:
     known = KNOWN.get(id)
-    return lambda position: known is None or position.category is known.category
+    if known is None:
+        return lambda position: True
+    if known.category is None:
+        priced = {(m.investment_id, m.position_id) for m in data.all(Match) if m.price_id}
+        return lambda position: (position.investment_id, position.id) in priced
+    return lambda position: position.category is known.category
 
 
 def concerns_percents(old: CompanySettings, new: CompanySettings) -> Callable[[Position], bool]:
