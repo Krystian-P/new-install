@@ -1,0 +1,8 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Panel boczny{% endblock %}
+{% block body %}
+<p>Ta sama strona otwiera się z boku albo jako cała strona.</p>
+{{ ui.field("panel-pole", "Pole w panelu") }}
+{{ ui.button("Zamknij panel", "secondary", "button", attrs={"data-close": true}) }}
+{% endblock %}

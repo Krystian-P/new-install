@@ -1,0 +1,21 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Inwestycje{% endblock %}
+{% block body %}
+<form class="row" method="post" action="/inwestycje">
+  {{ ui.field("name", "Nazwa nowej inwestycji", required=true, maxlength=200) }}
+  {{ ui.button("Dodaj") }}
+</form>
+{% if investments %}
+<ul class="list">
+  {% for item in investments %}
+  <li>
+    <a href="{{ address(item) }}">{{ item.name }}</a>
+    <span class="muted">{{ ui.badge(item.status) }} dodana {{ item.created_at|dzien }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ ui.empty("Nie ma jeszcze żadnej inwestycji", "Wpisz nazwę powyżej i naciśnij „Dodaj”.") }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Przegląd{% endblock %}
+{% block body %}
+<dl class="facts">
+  <div><dt>Stan</dt><dd>{{ investment.status }}</dd></div>
+  <div><dt>Klient</dt><dd>{{ client.name if client else "nie podano" }}</dd></div>
+  <div><dt>Adres</dt><dd>{{ investment.address or "nie podano" }}</dd></div>
+  <div><dt>Oferta do</dt><dd>{{ investment.offer_due|dzien if investment.offer_due else "nie podano" }}</dd></div>
+  <div><dt>Pozycje w zakresie</dt><dd>{{ positions }}</dd></div>
+</dl>
+
+<h3>Sprawy do ustalenia</h3>
+{% if issues %}
+<ul class="list">
+  {% for issue in issues %}
+  <li><a href="{{ address(issue) }}">{{ issue.title }}</a> {{ ui.badge(issue.status) }}</li>
+  {% endfor %}
+</ul>
+{% else %}<p>Nic nie czeka na decyzję.</p>{% endif %}
+
+<h3>Dokumenty</h3>
+{% if not storage %}<p>Wgrywanie plików nie jest jeszcze włączone.</p>{% endif %}
+{% if documents %}
+<ul class="list">
+  {% for file in documents %}
+  <li>
+    {% if storage %}<a href="/pliki/{{ file.id }}">{{ file.name }}</a>{% else %}{{ file.name }}{% endif %}
+    <span class="muted">dodany {{ file.added_at|dzien }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p>Nie ma jeszcze żadnego pliku.</p>{% endif %}
+{% if storage %}{{ ui.link_button("Dodaj plik", address(investment) ~ "/dokumenty") }}{% endif %}
+{% endblock %}

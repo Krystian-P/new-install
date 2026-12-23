@@ -1,0 +1,135 @@
+{# Wspólne klocki. W szablonie ekranu: {% import "ui.html" as ui %}
+   Wszystkie widać na stronie /klocki. Dodatkowe atrybuty HTML podaje się po nazwie,
+   a te z myślnikiem przez attrs={"hx-post": "..."}. #}
+
+{% macro _attrs(named, attrs) -%}
+{{ (named|default({}, true))|xmlattr }}{{ (attrs|default({}, true))|xmlattr }}
+{%- endmacro %}
+
+{# look: primary, secondary albo danger #}
+{% macro button(label, look="primary", type="submit", attrs=none) -%}
+<button class="button {{ look }}" type="{{ type }}"{{ _attrs(kwargs, attrs) }}>{{ label }}</button>
+{%- endmacro %}
+
+{% macro link_button(label, href, look="secondary", attrs=none) -%}
+<a class="button {{ look }}" href="{{ href }}"{{ _attrs(kwargs, attrs) }}>{{ label }}</a>
+{%- endmacro %}
+
+{# Link, który otwiera stronę w panelu bocznym. Bez JavaScriptu jest zwykłym linkiem. #}
+{% macro panel_button(label, href, look="secondary") -%}
+<a class="button {{ look }}" href="{{ href }}" data-panel>{{ label }}</a>
+{%- endmacro %}
+
+{# Przyciski wszystkich paneli, które ekrany zgłosiły dla danej rzeczy: on to
+   "inwestycja", "pozycja", "element" albo "sprawa". #}
+{% macro panels(on, investment_id, id="") -%}
+{% for panel in panels_on(on) %}{{ panel_button(panel.label, panel.url(investment_id, id)) }}{% endfor %}
+{%- endmacro %}
+
+{% macro _describe(id, help, error) -%}
+{% if help or error %} aria-describedby="{{ id }}-opis"{% endif %}{% if error %} aria-invalid="true"{% endif %}
+{%- endmacro %}
+
+{% macro _notes(id, help, error) -%}
+{% if help or error %}<p class="note" id="{{ id }}-opis">{% if error %}<span class="error">{{ error }}</span> {% endif %}{{ help or "" }}</p>{% endif %}
+{%- endmacro %}
+
+{# Pole. unit pokazuje jednostkę obok, na przykład "m". #}
+{% macro field(name, label, value="", type="text", help="", error="", unit="", id=none, attrs=none) -%}
+{% set id = id or name %}
+<div class="field">
+  <label for="{{ id }}">{{ label }}</label>
+  <div class="control"><input id="{{ id }}" name="{{ name }}" type="{{ type }}"{% if type != "file" %} value="{{ "" if value is none else value }}"{% endif %}{{ _describe(id, help, error) }}{{ _attrs(kwargs, attrs) }}>{% if unit %}<span class="unit">{{ unit }}</span>{% endif %}</div>
+  {{ _notes(id, help, error) }}
+</div>
+{%- endmacro %}
+
+{% macro textarea(name, label, value="", help="", error="", id=none, attrs=none) -%}
+{% set id = id or name %}
+<div class="field">
+  <label for="{{ id }}">{{ label }}</label>
+  <textarea id="{{ id }}" name="{{ name }}" rows="4"{{ _describe(id, help, error) }}{{ _attrs(kwargs, attrs) }}>
+{{ value or "" }}</textarea>
+  {{ _notes(id, help, error) }}
+</div>
+{%- endmacro %}
+
+{# options: lista tekstów albo par (wartość, napis) #}
+{% macro select(name, label, options, value="", help="", error="", id=none, attrs=none) -%}
+{% set id = id or name %}
+<div class="field">
+  <label for="{{ id }}">{{ label }}</label>
+  <select id="{{ id }}" name="{{ name }}"{{ _describe(id, help, error) }}{{ _attrs(kwargs, attrs) }}>
+    {% for option in options %}{% set key, text = (option, option) if option is string else option %}
+    <option value="{{ key }}"{% if key == value %} selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+  {{ _notes(id, help, error) }}
+</div>
+{%- endmacro %}
+
+{% macro checkbox(name, label, checked=false, value="1", id=none, attrs=none) -%}
+<label class="check"><input type="checkbox" id="{{ id or name }}" name="{{ name }}" value="{{ value }}"{% if checked %} checked{% endif %}{{ _attrs(kwargs, attrs) }}> {{ label }}</label>
+{%- endmacro %}
+
+{# Tabela. columns: teksty albo pary ("Ilość", "number"). rows: listy komórek.
+   Na telefonie każdy wiersz staje się osobną kartą. #}
+{% macro table(caption, columns, rows) -%}
+<table class="table" role="table">
+  <caption>{{ caption }}</caption>
+  <thead role="rowgroup"><tr role="row">
+    {% for column in columns %}{% set label, look = (column, "") if column is string else column %}
+    <th role="columnheader" scope="col" class="{{ look }}">{{ label }}</th>
+    {% endfor %}
+  </tr></thead>
+  <tbody role="rowgroup">
+    {% for row in rows %}<tr role="row">
+      {% for cell in row %}{% set column = columns[loop.index0] %}{% set label, look = (column, "") if column is string else column %}
+      <td role="cell" class="{{ look }}" data-label="{{ label }}"><span>{{ cell }}</span></td>
+      {% endfor %}
+    </tr>{% endfor %}
+  </tbody>
+</table>
+{%- endmacro %}
+
+{# look: "", good, warning albo bad #}
+{% macro badge(text, look="") -%}
+<span class="badge {{ look }}">{{ text }}</span>
+{%- endmacro %}
+
+{# Znacznik źródła. Źródło z rysunku prowadzi do miejsca w projekcie. #}
+{% macro source(source, investment_id) -%}
+{% set href = source_address(source, investment_id) %}
+{% set look = {SourceKind.DRAWING: "drawing", SourceKind.RULE: "rule", SourceKind.ESTIMATE: "estimate", SourceKind.MANUAL: "manual"}[source.kind] %}
+{% if href %}<a class="source {{ look }}" href="{{ href }}">{% else %}<span class="source {{ look }}">{% endif -%}
+<b>{{ source.kind }}</b> {{ source.description }}
+{%- if href %}</a>{% else %}</span>{% endif %}
+{%- endmacro %}
+
+{# look: info, good, warning albo error #}
+{% macro message(text, look="info") -%}
+<p class="message {{ look }}"{% if look == "error" %} role="alert"{% endif %}>{{ text }}</p>
+{%- endmacro %}
+
+{# Pusty stan. Przycisk można podać w środku: {% call ui.empty("...") %}...{% endcall %} #}
+{% macro empty(title, text="") -%}
+<div class="empty">
+  <p class="empty-title">{{ title }}</p>
+  {% if text %}<p>{{ text }}</p>{% endif %}
+  {% if caller %}{{ caller() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{# Okno. Otwiera je przycisk z attrs={"data-open": id}, zamyka klawisz Esc
+   albo dowolny przycisk z atrybutem data-close. #}
+{% macro window(id, title) -%}
+<dialog class="window" id="{{ id }}" aria-labelledby="{{ id }}-tytul">
+  <header><h2 id="{{ id }}-tytul">{{ title }}</h2><button class="button quiet" type="button" data-close>Zamknij</button></header>
+  {{ caller() }}
+</dialog>
+{%- endmacro %}
+
+{# Cofnij. Po cofnięciu wraca na stronę back. #}
+{% macro undo(event, back, label="Cofnij") -%}
+<form method="post" action="/cofnij/{{ event.id }}"><input type="hidden" name="back" value="{{ back }}"><button class="button secondary">{{ label }}</button></form>
+{%- endmacro %}

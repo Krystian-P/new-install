@@ -1,0 +1,22 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Dokumenty{% endblock %}
+{% block body %}
+{% if error %}{{ ui.message(error, "error") }}{% endif %}
+{% if storage %}
+<form method="post" action="/inwestycje/{{ investment.id }}/pliki" enctype="multipart/form-data">
+  {{ ui.field("file", "Projekt w PDF (do " ~ max_mb ~ " MB)", type="file", accept="application/pdf,.pdf", required=true) }}
+  {{ ui.button("Wgraj plik") }}
+</form>
+{% else %}{{ ui.message("Wgrywanie plików nie jest jeszcze włączone.") }}{% endif %}
+{% if files %}
+<ul class="list">
+  {% for file in files %}
+  <li>
+    {% if storage %}<a href="/pliki/{{ file.id }}">{{ file.name }}</a>{% else %}{{ file.name }}{% endif %}
+    <span class="muted">{{ (file.size / 1048576)|liczba(1) }} MB, dodany {{ file.added_at|dzien }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}{{ ui.empty("Nie ma jeszcze żadnego pliku") }}{% endif %}
+{% endblock %}
