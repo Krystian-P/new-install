@@ -54,10 +54,26 @@ class Loop:
     box: Box | None
     manifold: int | None
     notes: tuple[str, ...] = ()
+    lead_drawn: bool = True
+    circuits: int = 1  # na ile obiegów podzielono pole
 
     @property
     def length(self) -> float:
-        return self.coil + self.lead + RISER
+        return self.circuits * self.circuit
+
+    @property
+    def circuit(self) -> float:
+        """Rura jednego obiegu, od rozdzielacza do rozdzielacza."""
+        return self.coil / self.circuits + self.lead + RISER
+
+    @property
+    def expected(self) -> float:
+        """Rura w polu wynikająca z powierzchni i rozstawu."""
+        return self.area / self.spacing
+
+    @property
+    def matches_label(self) -> bool:
+        return 0.75 < self.coil / self.expected < 1.15
 
 
 @dataclass(frozen=True)
@@ -74,6 +90,8 @@ class _Coil:
 class Result:
     loops: list[Loop]
     warnings: list[str] = field(default_factory=list)
+    manifolds: list[Box] = field(default_factory=list)  # numer to Loop.manifold
+    unlabeled: int = 0
 
 
 def _legend_style(drawing: Drawing, word: str) -> tuple[tuple[float, ...], float]:
@@ -275,6 +293,16 @@ def _manifolds(points: list[Point]) -> list[list[Point]]:
     return [g for g in groups if len(g) > 1]
 
 
+def recognizes(drawing: Drawing) -> bool:
+    """Czy legenda opisuje przewody ogrzewania. Nie zależy od skali."""
+    try:
+        _legend_style(drawing, "ZASIL")
+        _legend_style(drawing, "POWR")
+    except DrawingError:
+        return False
+    return True
+
+
 def measure(drawing: Drawing) -> Result:
     supply = _routes(drawing.strokes, _legend_style(drawing, "ZASIL"))
     back = _routes(drawing.strokes, _legend_style(drawing, "POWR"))
@@ -295,21 +323,24 @@ def measure(drawing: Drawing) -> Result:
         if manifolds:
             near = [_nearest(coil.ends[0], g) for g in manifolds]
             manifold = near.index(min(near))
-        if not coil.has_lead and manifold is not None and near[manifold] > NEAR:
+        lead_drawn = coil.has_lead or manifold is None or near[manifold] <= NEAR
+        if not lead_drawn:
             lead += 2 * near[manifold]
             notes.append("dojście nie jest narysowane, długość oszacowana z odległości do rozdzielacza")
-        ratio = coil.length / label.expected
-        if not 0.75 < ratio < 1.15:
+        loop = Loop(label.name, label.area, label.spacing, coil.length, lead, coil.box, manifold, lead_drawn=lead_drawn)
+        if not loop.matches_label:
+            ratio = loop.coil / loop.expected
             notes.append(f"rura w polu to {ratio:.0%} długości wynikającej z powierzchni i rozstawu")
-        loops.append(Loop(label.name, label.area, label.spacing, coil.length, lead, coil.box, manifold, tuple(notes)))
+        loops.append(replace(loop, notes=tuple(notes)))
     for i, label in enumerate(labels):
         if i not in chosen:
             loops.append(
                 Loop(label.name, label.area, label.spacing, label.expected, 0.0, None, None,
                      ("pętla nie jest narysowana, długość z powierzchni i rozstawu, bez dojścia",))
             )
-    if len(coils) > len(chosen):
-        warnings.append(f"{len(coils) - len(chosen)} narysowanych pętli nie ma opisu z powierzchnią.")
+    unlabeled = len(coils) - len(chosen)
+    if unlabeled:
+        warnings.append(f"{unlabeled} narysowanych pętli nie ma opisu z powierzchnią.")
     loops.sort(key=lambda l: l.name)
     warnings += [f"{l.name}: {note}." for l in loops for note in l.notes]
-    return Result(loops, warnings)
+    return Result(loops, warnings, [_box(group) for group in manifolds], unlabeled)

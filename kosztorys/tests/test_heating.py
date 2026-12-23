@@ -34,29 +34,40 @@ class Page:
         self.line(GREEN, (0.2, 0.22), (0.9, 0.22))
         self.text("- POWROT C.O.", 1, 0.2)
 
-    def save(self, path):
-        body = "\n".join(self.ops).encode("cp1252")
+    def save(self, path, *others):
+        """Zapisuje PDF z tą stroną i kolejnymi."""
+        pages = [self, *others]
+        bodies = ["\n".join(p.ops).encode("cp1252") for p in pages]
+        kids = b" ".join(b"%d 0 R" % (4 + 2 * i) for i in range(len(pages)))
         objects = [
             b"<</Type/Catalog/Pages 2 0 R>>",
-            b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
-            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 1191 842]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>",
-            b"<</Length %d>>\nstream\n%s\nendstream" % (len(body), body),
+            b"<</Type/Pages/Kids[%s]/Count %d>>" % (kids, len(pages)),
             b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
         ]
+        for i, body in enumerate(bodies):
+            objects += [
+                b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 1191 842]/Contents %d 0 R/Resources<</Font<</F 3 0 R>>>>>>" % (5 + 2 * i),
+                b"<</Length %d>>\nstream\n%s\nendstream" % (len(body), body),
+            ]
         out, offsets = b"%PDF-1.4\n", []
         for i, obj in enumerate(objects, 1):
             offsets.append(len(out))
             out += b"%d 0 obj\n" % i + obj + b"\nendobj\n"
         xref = len(out)
-        out += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in offsets)
-        path.write_bytes(out + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % xref)
+        out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+        path.write_bytes(out + b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (len(objects) + 1, xref))
         return path
 
 
-def house(path, missing_lead=False, undrawn=False, leads_last=False):
+def house(path, **options):
+    return house_page(**options).save(path)
+
+
+def house_page(missing_lead=False, undrawn=False, leads_last=False, scale="1:50", area="8,00"):
     """Trzy pętle o tym samym kształcie, z coraz dłuższymi dojściami."""
     page = Page()
-    page.text("1:50", 18, 1)
+    if scale:
+        page.text(scale, 18, 1)
     page.legend()
     for n in range(3):
         x, out = 4 + 3 * n, 4 + 0.1 * n
@@ -75,11 +86,11 @@ def house(path, missing_lead=False, undrawn=False, leads_last=False):
             for color, points, dashed in leads:
                 page.line(color, *points, dashed=dashed)
         page.text(f"0{n + 1}", x + 0.8, 5.2)
-        page.text("8,00 m² VA 400", x + 0.3, 5)
+        page.text(f"{area} m² VA 400", x + 0.3, 5)
     if undrawn:
         page.text("09", 16, 6.2)
         page.text("6,00 m² VA 200", 15.5, 6)
-    return page.save(path)
+    return page
 
 
 @pytest.mark.parametrize("leads_last", [False, True])
