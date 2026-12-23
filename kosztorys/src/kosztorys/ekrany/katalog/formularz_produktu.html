@@ -1,0 +1,19 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "katalog/klocki.html" as own %}
+{% block title %}{{ "Zmień dane produktu" if product else "Nowy produkt" }}{% endblock %}
+{% block body %}
+{% set action = "/katalog/produkty/" ~ product.id ~ "/zmien" if product else "/katalog/nowy-produkt" %}
+<form {{ own.form_target(layout, action) }}>
+  {{ ui.field("name", "Nazwa", values.name, error=errors.name, maxlength="200") }}
+  {{ ui.select("category", "Kategoria", ([] if values.category else [("", "Wybierz")]) + categories, values.category or "", error=errors.category) }}
+  {{ ui.field("producer", "Producent", values.producer, list="katalog-producenci", maxlength="200") }}
+  {{ ui.field("system", "System", values.system, help="Jeśli produkt należy do systemu jednego producenta.", list="katalog-systemy", maxlength="200") }}
+  {{ ui.field("code", "Kod", values.code, error=errors.code, maxlength="200") }}
+  {{ ui.field("unit", "Jednostka", values.unit, error=errors.unit, help="Na przykład m albo szt.", maxlength="20") }}
+  {{ ui.field("package", "Ile jednostek w opakowaniu", values.package|string|replace(".", ","), error=errors.package, inputmode="decimal") }}
+  {{ ui.textarea("attributes", "Wymiary i cechy", values.attributes, error=errors.attributes, help="Każda w osobnym wierszu, na przykład: średnica: 16", maxlength="4000") }}
+  {{ own.names("katalog-producenci", index.producers) }}{{ own.names("katalog-systemy", index.systems) }}
+  <div class="row">{{ ui.button("Zapisz produkt") }}{% if layout != "panel.html" %}{{ ui.link_button("Anuluj", "/katalog/produkty/" ~ product.id if product else "/katalog") }}{% endif %}</div>
+</form>
+{% endblock %}
