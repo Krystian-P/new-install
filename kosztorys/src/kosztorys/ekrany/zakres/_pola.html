@@ -1,0 +1,18 @@
+{# W panelu kolejny krok zostaje w panelu, a na całej stronie jest zwykłym przejściem. #}
+{% macro go(url, in_panel, method="get") -%}
+{% if in_panel %}{{ {"hx-" ~ method: url, "hx-target": "#panel-tresc", "hx-swap": "innerHTML scroll:#panel:top"}|xmlattr }}{% endif %}
+{%- endmacro %}
+
+{% macro link(label, url, in_panel) -%}
+<a class="button secondary" href="{{ url }}"{{ go(url, in_panel) }}>{{ label }}</a>
+{%- endmacro %}
+
+{% macro hidden(fields) -%}
+{% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">
+{% endfor %}
+{%- endmacro %}
+
+{% macro excluded(lines) -%}
+{% if lines %}<ul class="zakres-lista">{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul>
+{% else %}<p>Nic nie jest wyłączone.</p>{% endif %}
+{%- endmacro %}
