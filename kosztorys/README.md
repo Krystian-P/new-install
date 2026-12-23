@@ -41,3 +41,12 @@ Konta są w bazie, więc Postgres jest potrzebny także przy danych przykładowy
 Testy potrzebują serwera Postgres, na którym wolno zakładać bazy:
 
     TEST_DATABASE_URL=postgresql://localhost/postgres pytest
+
+## Cenniki producentów
+
+    kosztorys-cennik purmo
+    kosztorys-cennik uponor katalog.pdf --zapisz
+
+Bez pliku program pobiera aktualny cennik ze strony producenta. Bez `--zapisz` tylko pokazuje, co odczytał. Zapis trafia do bazy z `DATABASE_URL` i `KOSZTORYS_DB`. Ponowne wczytanie nie dubluje produktów i nie zmienia wpisanych rabatów, a ceny z nowszego cennika zapisuje obok starych.
+
+Cenników ani odczytanych cen nie wolno dodawać do repo.
