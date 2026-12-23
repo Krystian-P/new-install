@@ -32,6 +32,7 @@ from kosztorys.contracts import (
 from kosztorys.ekrany.oferta import Row, wycena
 from kosztorys.ekrany.oferta.dokument import client_document, pdf
 from kosztorys.ekrany.oferta.magazyn import Detail, Issued, Party
+from kosztorys.ekrany.oferta.wycena import Purchase
 from kosztorys.repository import Conflict, Save, Update, Who
 from kosztorys.sample_data import sample_items
 from kosztorys.web import app
@@ -147,19 +148,23 @@ def test_rebuild_keeps_own_margin_and_follows_purchase_price():
     first = wycena.rebuild([position("a"), position("b"), position("c")], ALL, {}, {"a": D(3), "b": D(3)}, margins)
     assert [x.price for x in first.lines] == [D("3.60"), D("3.60"), 0]
     own = first.lines[1].model_copy(update={"price": D("4.50"), "vat": D(23)})
-    old = wycena.Draft((first.lines[0], own, first.lines[2]), first.costs)
+    old = wycena.Draft((first.lines[0], own, first.lines[2]), first.purchases)
     now = [position("a", entered=D(12)), position("b"), position("c")]
     new = wycena.rebuild(now, ALL, {}, {"a": D(4), "b": D(4), "c": D(1)}, margins, old)
     assert [x.price for x in new.lines] == [D("4.80"), D("6.00"), D("1.20")]
     assert (new.lines[0].quantity, new.lines[1].vat) == (12, 23)
     assert wycena.differences(old, new) == ["inne ilości: 1", "inne ceny zakupu: 3"]
     assert wycena.rebuild(now, ALL, {}, {}, margins, new).lines == new.lines
+    wasteful = wycena.rebuild(now, ALL, {Category.HEATING: D(10)}, {}, margins, new)
+    assert wasteful.lines == new.lines
+    assert wasteful.purchases["a"] == Purchase(cost=D(4), quantity=D("13.2"))
+    assert wycena.differences(new, wasteful) == ["inny zapas: 3"]
     assert not wycena.rebuild([position(calculated=None)], ALL, {}, {}, margins).lines
 
 
 def test_margin_is_shown_as_it_was_set():
     def text(price, margin):
-        return Row(offer_line("1", price), D(3), D(margin)).margin_text
+        return Row(offer_line("1", price), Purchase(cost=D(3), quantity=D(1)), D(margin)).margin_text
 
     assert text("3.77", "25.5") == "25,5"  # Z samej ceny wyszłoby 25,7.
     assert text("4.00", "25.5") == "33,3"
@@ -190,7 +195,7 @@ def test_only_work_done_by_others_is_excluded():
     assert [x.position_id for x in lines] == ["b", "f"]
 
 
-def test_quantity_includes_waste():
+def test_purchase_includes_waste():
     waste = {Category.HEATING: D(5)}
 
     def quantity(**more):
@@ -262,6 +267,7 @@ SECRETS = [
     "417.13", "417,13",  # cena katalogowa
     "333.70", "333,70", "333.704", "333,704",  # cena zakupu
     "37.35", "37,35", "37,4",  # narzut (37.4 bywa położeniem tekstu w PDF)
+    "157,5", "kupno", "zapas",  # ilość do kupienia
     "Hurtownia", "narzut", "zysk", "rabat", "zakup", "marża", "dobór", "cennik", "Producent",
 ]
 
@@ -308,7 +314,17 @@ def test_new_offer_uses_scope_matches_and_company_margins(c):
     id = new_offer(c)
     new = offer(id)
     assert (new.version, new.status) == (3, OfferStatus.DRAFT)
-    assert (line(id).quantity, line(id).price) == (D("157.5"), D("3.54"))
+    assert (line(id).quantity, line(id).price) == (150, D("3.54"))
+    # Klient płaci za 150 m, a firma kupuje 157,5 m po 3 zł: 531,00 - 472,50.
+    screen = c.get(f"{URL}?oferta={id}").text
+    assert "kupno 157,5 m" in screen and "58,50\u00a0zł" in screen
+    data = app.state.data
+    company = data.get(CompanySettings, "firma")
+    data.change(WHO, "Zapas", Update(company, waste=company.waste | {Category.HEATING: D(10)}))
+    screen = c.get(f"{URL}?oferta={id}").text
+    assert "kupno 157,5 m" in screen and "inny zapas: 12" in screen
+    screen = c.post(f"{URL}/{id}/aktualizuj").text
+    assert "kupno 165 m" in screen and line(id).quantity == 150 and line(id).price == D("3.54")
     assert line(id, MANIFOLD).price == D("849.60")
     assert line(id, "wlasna.2").price == D("720.00")  # Sprzęt ze stawek, narzut domyślny 20%.
     assert new.exclusions == ("Ogrzewanie: wylewka", "Gruntowa pompa ciepła: odwierty")
@@ -418,7 +434,7 @@ def test_issued_offer_never_changes(c):
 
     # Zmiany w danych, z których powstała oferta.
     data.change(WHO, "x", Update(data.get(Contact, "klient-1"), name="Ktoś Inny"))
-    data.change(WHO, "x", Update(data.get(CompanySettings, "firma"), name="Inna firma"))
+    data.change(WHO, "x", Update(data.get(CompanySettings, "firma"), name="Inna firma", waste={}))
     data.change(WHO, "x", Update(data.get(Price, "cena-1"), list_price=D(99)))
     data.change(WHO, "x", Update(data.get(Investment, 1), name="Inna nazwa"))
     assert c.get(f"{URL}/{id}/pdf").content == file

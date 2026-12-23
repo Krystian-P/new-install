@@ -8,6 +8,7 @@ from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from kosztorys.contracts import (
     Category,
     CompanySettings,
+    Contract,
     Match,
     OfferLine,
     Performer,
@@ -24,7 +25,16 @@ RATE = "stawka"  # atrybut pozycji: identyfikator stawki z ustawień firmy
 WHOLE = "Całość"  # część oznaczająca całą kategorię
 PIECES = {"szt.", "szt", "kpl.", "kpl"}
 
-Costs = Mapping[str, Decimal | None]
+
+class Purchase(Contract):
+    """Co firma kupuje do jednego wiersza oferty. Klient tego nie widzi."""
+
+    cost: Decimal | None  # za jednostkę; brak oznacza nieznaną cenę
+    quantity: Decimal  # z zapasem, za który klient nie płaci
+
+    @property
+    def value(self) -> Decimal | None:
+        return None if self.cost is None else to_grosz(self.quantity * self.cost)
 
 
 def to_grosz(value: Decimal) -> Decimal:
@@ -113,8 +123,13 @@ def purchase_costs(
     return found
 
 
+def project_quantity(position: Position) -> Decimal:
+    """Ilość dla klienta: z projektu albo wpisana, bez zapasu."""
+    return (position.quantity or Decimal(0)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+
+
 def quantity_with_waste(position: Position, waste: Mapping[Category, Decimal]) -> Decimal:
-    """Ilość z zapasem, tak samo jak w Materiałach. Do zamiany na wspólną funkcję rdzenia.
+    """Ilość do kupienia, z zapasem, tak samo jak w Materiałach. Do zamiany na wspólną funkcję rdzenia.
 
     Zapas firmy dotyczy tylko materiałów mierzonych, a wpisany przy pozycji zawsze.
     Sztuki zaokrąglają się w górę.
@@ -177,17 +192,17 @@ def _in_sentence(part: str) -> str:
 
 @dataclass(frozen=True)
 class Draft:
-    """Wiersze oferty z cenami zakupu. Klucz to numer pozycji."""
+    """Wiersze oferty z zakupami. Klucz to numer pozycji."""
 
     lines: tuple[OfferLine, ...]
-    costs: dict[str, Decimal | None]
+    purchases: dict[str, Purchase]
 
 
 def rebuild(
     positions: Iterable[Position],
     scope: Scope,
     waste: Mapping[Category, Decimal],
-    live: Costs,
+    live: Mapping[str, Decimal],
     margins: Mapping[Category, Decimal],
     old: Draft = Draft((), {}),
 ) -> Draft:
@@ -196,12 +211,13 @@ def rebuild(
     Wiersz, który już był, zachowuje swój narzut i VAT. Nowy dostaje narzut kategorii.
     """
     before = {line.position_id: line for line in old.lines if line.position_id}
-    lines, costs = [], {}
+    lines, purchases = [], {}
     for p in positions:
-        quantity = quantity_with_waste(p, waste)
+        quantity = project_quantity(p)
         if not scope.includes(p) or quantity <= 0:
             continue
-        line, was, now = before.get(p.id), old.costs.get(p.id), live.get(p.id)
+        line, now = before.get(p.id), live.get(p.id)
+        was = old.purchases[p.id].cost if p.id in old.purchases else None
         cost = was if now is None else now
         margin = margins.get(p.category, Decimal(0))
         if line is None or (line.price == 0 and was is None):
@@ -218,9 +234,9 @@ def rebuild(
             quantity=quantity, unit=p.unit, price=price,
             vat=line.vat if line else _usual_vat(old.lines, p.category),
         ))
-        costs[p.id] = cost
+        purchases[p.id] = Purchase(cost=cost, quantity=quantity_with_waste(p, waste))
     # Wierszy bez pozycji nie ma z czym porównać, więc zostają.
-    return Draft((*lines, *(line for line in old.lines if not line.position_id)), costs)
+    return Draft((*lines, *(line for line in old.lines if not line.position_id)), purchases)
 
 
 def _usual_vat(lines: Iterable[OfferLine], category: Category) -> Decimal:
@@ -235,11 +251,14 @@ def differences(old: Draft, new: Draft) -> list[str]:
     before = {line.position_id: line for line in old.lines if line.position_id}
     after = {line.position_id: line for line in new.lines if line.position_id}
     both = before.keys() & after.keys()
+    same = {i for i in both if before[i].quantity == after[i].quantity}
+    was, now = old.purchases, new.purchases
     counts = (
         ("nowe pozycje", len(after.keys() - before.keys())),
         ("pozycje, które wypadły", len(before.keys() - after.keys())),
-        ("inne ilości", sum(before[i].quantity != after[i].quantity for i in both)),
-        ("inne ceny zakupu", sum(old.costs.get(i) != new.costs.get(i) for i in both)),
+        ("inne ilości", len(both - same)),
+        ("inne ceny zakupu", sum(was[i].cost != now[i].cost for i in both)),
+        ("inny zapas", sum(was[i].quantity != now[i].quantity for i in same)),
         ("inne nazwy albo jednostki", sum(
             (before[i].name, before[i].unit, before[i].category)
             != (after[i].name, after[i].unit, after[i].category) for i in both

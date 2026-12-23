@@ -39,7 +39,7 @@ from kosztorys.ekrany.oferta.magazyn import (
     Issued,
     Party,
     Store,
-    priced,
+    by_line,
     store_for,
 )
 from kosztorys.repository import Conflict, Delete, Repository, Save, Update
@@ -64,8 +64,12 @@ class Row:
     """Wiersz oferty tak, jak widzi go firma."""
 
     line: OfferLine
-    cost: Decimal | None
+    purchase: wycena.Purchase
     category_margin: Decimal | None
+
+    @property
+    def cost(self) -> Decimal | None:
+        return self.purchase.cost
 
     @property
     def net(self) -> Decimal:
@@ -73,9 +77,8 @@ class Row:
 
     @property
     def profit(self) -> Decimal | None:
-        if self.cost is None:
-            return None
-        return self.net - wycena.to_grosz(self.line.quantity * self.cost)
+        """Sprzedaż bez kosztu zakupu, a kupuje się z zapasem."""
+        return None if self.purchase.value is None else self.net - self.purchase.value
 
     @property
     def margin_text(self) -> str:
@@ -102,7 +105,7 @@ class View:
     offer: Offer
     extras: Extras
     issued: Issued | None  # kopia z dnia wydania
-    live: dict[str, Decimal]  # dzisiejsze ceny zakupu
+    live: dict[str, wycena.Purchase]  # zakupy według dzisiejszego kosztorysu
 
     @property
     def editable(self) -> bool:
@@ -115,7 +118,7 @@ class View:
     @property
     def rows(self) -> list[Row]:
         margins = self.offer.margins
-        return [Row(line, self.cost(line), margins.get(line.category)) for line in self.offer.lines]
+        return [Row(line, self.purchase(line), margins.get(line.category)) for line in self.offer.lines]
 
     @property
     def totals(self) -> wycena.Totals:
@@ -132,8 +135,10 @@ class View:
 
     @property
     def draft(self) -> wycena.Draft:
-        costs = {line.position_id: self.cost(line) for line in self.offer.lines if line.position_id}
-        return wycena.Draft(self.offer.lines, costs)
+        lines = self.offer.lines
+        return wycena.Draft(
+            lines, {line.position_id: self.purchase(line) for line in lines if line.position_id}
+        )
 
     @property
     def fingerprint(self) -> str:
@@ -141,10 +146,11 @@ class View:
         text = f"{self.detail}|{self.offer.model_dump_json()}"
         return hashlib.sha256(text.encode()).hexdigest()[:20]
 
-    def cost(self, line: OfferLine) -> Decimal | None:
+    def purchase(self, line: OfferLine) -> wycena.Purchase:
         if self.extras.knows(line):
-            return self.extras.cost(line)
-        return None if self.issued else self.live.get(line.position_id or "")
+            return self.extras.purchase(line)
+        unknown = wycena.Purchase(cost=None, quantity=line.quantity)
+        return unknown if self.issued else self.live.get(line.position_id or "", unknown)
 
 
 class Desk:
@@ -172,6 +178,12 @@ class Desk:
         """Najnowsza wersja pierwsza. Wydaną ofertę pokazuje zawsze jej kopia."""
         records = {o.id: o for o in self.data.all(Offer, self.investment.id)}
         extras, issued = self.store.extras(self.investment.id), self.store.issued(self.investment.id)
+        live = {
+            p.id: wycena.Purchase(
+                cost=self.live.get(p.id), quantity=wycena.quantity_with_waste(p, self.settings.waste)
+            )
+            for p in self.positions
+        }
         views = []
         for id in records.keys() | issued.keys():
             offer, copy = records.get(id), issued.get(id)
@@ -180,7 +192,7 @@ class Desk:
                 offer = copy.offer.model_copy(
                     update={"status": offer.status if answered else OfferStatus.ISSUED}
                 )
-            views.append(View(offer, extras.get(id, Extras()), copy, self.live))
+            views.append(View(offer, extras.get(id, Extras()), copy, live))
         return sorted(views, key=lambda v: (v.offer.version, v.offer.id), reverse=True)
 
     def view(self, offer_id: str) -> View:
@@ -215,12 +227,12 @@ class Desk:
 
     def save(
         self, view: View, what: str, *others: Save | Update | Delete,
-        costs: dict[str, Decimal | None] | None = None, **fields,
+        purchases: dict[str, wycena.Purchase] | None = None, **fields,
     ) -> Response:
         lines = fields.get("lines", view.offer.lines)
         self.store.remember(
             self.investment.id, view.offer.id, view.detail,
-            priced(lines, view.draft.costs if costs is None else costs),
+            by_line(lines, view.draft.purchases if purchases is None else purchases),
         )
         event = self.data.change(
             self.user, f"Oferta {view.offer.version}: {what}", *others, Update(view.offer, **fields)
@@ -342,15 +354,15 @@ def create(desk: OneDesk, z: Text = "", name: Text = ""):
         lines=source.offer.lines if source else (),
         exclusions=source.offer.exclusions if source else desk.scope.exclusions(),
     )
-    costs = source.draft.costs if source else {}
+    purchases = source.draft.purchases if source else {}
     if source is None:
         first = wycena.rebuild(
             desk.positions, desk.scope, desk.settings.waste, desk.live, offer.margins
         )
-        offer, costs = offer.model_copy(update={"lines": first.lines}), first.costs
+        offer, purchases = offer.model_copy(update={"lines": first.lines}), first.purchases
     desk.store.remember(
         desk.investment.id, offer.id, source.detail if source else Detail.POSITIONS,
-        priced(offer.lines, costs),
+        by_line(offer.lines, purchases),
     )
     event = desk.data.change(desk.user, f"Utworzono ofertę {version}", Save(offer))
     return changed(desk.request, event, desk.url(offer.id))
@@ -362,7 +374,7 @@ def set_margin(desk: OneDesk, offer_id: str, target: Text, margin: Text):
     label, category = _target(target)
     lines = tuple(
         line.model_copy(update={"price": wycena.sale_price(cost, value)})
-        if category in (None, line.category) and (cost := view.cost(line)) is not None else line
+        if category in (None, line.category) and (cost := view.purchase(line).cost) is not None else line
         for line in view.offer.lines
     )
     margins = desk.margins(view.offer) | {c: value for c in Category if category in (None, c)}
@@ -429,7 +441,7 @@ def add_labour(
     line = next(line for line in added.lines if line.position_id == position.id)
     return desk.save(
         view, f"dodano {position.name}", Save(position),
-        costs=view.draft.costs | added.costs, lines=(*view.offer.lines, line),
+        purchases=view.draft.purchases | added.purchases, lines=(*view.offer.lines, line),
     )
 
 
@@ -468,7 +480,7 @@ def update(desk: OneDesk, offer_id: str):
     view = desk.editable(offer_id)
     new = desk.rebuilt(view)
     return desk.save(
-        view, "przeliczono według kosztorysu", costs=new.costs, lines=new.lines,
+        view, "przeliczono według kosztorysu", purchases=new.purchases, lines=new.lines,
         exclusions=desk.scope.exclusions(),
     )
 
@@ -486,8 +498,8 @@ def issue(desk: OneDesk, offer_id: str, stan: Text = "", mimo: Text = ""):
     offer = view.offer.model_copy(
         update={"status": OfferStatus.ISSUED, "issued_on": datetime.now(WARSAW).date()}
     )
-    # Ceny zakupu z dnia wydania, żeby zysk nie zmieniał się razem z cennikiem.
-    desk.store.remember(desk.investment.id, offer.id, view.detail, priced(offer.lines, view.draft.costs))
+    # Zakupy z dnia wydania, żeby zysk nie zmieniał się razem z cennikiem.
+    desk.store.remember(desk.investment.id, offer.id, view.detail, by_line(offer.lines, view.draft.purchases))
     if not desk.store.issue(desk.as_issued(view, offer)):
         raise Conflict("Ta oferta jest już wydana.")
     desk.data.change(desk.user, f"Wydano ofertę {offer.version}", Save(offer))

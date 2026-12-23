@@ -41,7 +41,7 @@
   <div><dt>Brutto</dt><dd>{{ totals.gross|kwota }}</dd></div>
   <div><dt>Zysk, widzi go tylko firma</dt><dd>{{ view.profit|kwota }}</dd></div>
 </dl>
-<p class="muted">Zysk to cena sprzedaży bez ceny zakupu. Ilości zawierają zapas materiału.{% if view.without_cost %} Nie obejmuje pozycji bez ceny zakupu: {{ view.without_cost }}.{% endif %}</p>
+<p class="muted">Klient płaci za ilość z projektu. Firma kupuje z zapasem, więc zapas pomniejsza zysk.{% if view.without_cost %} Nie obejmuje pozycji bez ceny zakupu: {{ view.without_cost }}.{% endif %}</p>
 
 {% if view.editable %}
 {% if changes %}
@@ -92,7 +92,8 @@
 {% set name %}{{ line.name }}{% if line.category %}<br><span class="muted">{{ line.category.label }}</span>{% endif %}{% if view.editable and row.removable %}<br><button class="button quiet oferta-usun" form="oferta-usun" name="position_id" value="{{ line.position_id }}" aria-label="Usuń: {{ line.name }}">Usuń</button>{% endif %}{% endset %}
 {% set margin %}{% if row.cost is none or not row.margin_text %}–{% elif view.editable %}{{ input("narzut-" ~ loop.index0, "Narzut: " ~ line.name, row.margin_text, "%", margin_pattern, hint) }}{% else %}{{ row.margin_text }}%{% endif %}{% endset %}
 {% set price %}{% if view.editable %}{{ input("cena-" ~ loop.index0, "Cena sprzedaży: " ~ line.name, row.price_text, "zł", number_pattern, hint) }}{% else %}{{ line.price|kwota }}{% endif %}{% endset %}
-{% set _ = rows.append([name, line.quantity|liczba(3) ~ " " ~ line.unit, row.cost|kwota, margin, price, line.vat|liczba ~ "%", row.net|kwota, row.profit|kwota]) %}
+{% set cost %}{{ row.cost|kwota }}{% if row.cost is not none and row.purchase.quantity != line.quantity %}<br><span class="muted oferta-kupno">kupno {{ row.purchase.quantity|liczba }} {{ line.unit }}</span>{% endif %}{% endset %}
+{% set _ = rows.append([name, line.quantity|liczba(3) ~ " " ~ line.unit, cost, margin, price, line.vat|liczba ~ "%", row.net|kwota, row.profit|kwota]) %}
 {% endfor %}
 {% set columns = ["Nazwa", ("Ilość", "number"), ("Cena zakupu", "number"), ("Narzut", "number"), ("Cena sprzedaży", "number"), ("VAT", "number"), ("Wartość netto", "number"), ("Zysk", "number")] %}
 {% if view.editable %}

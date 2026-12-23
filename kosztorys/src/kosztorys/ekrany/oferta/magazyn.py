@@ -1,10 +1,9 @@
 """Dane oferty, których nie ma w kontraktach.
 
-Ceny zakupu są zapamiętane razem z ceną sprzedaży, którą z nich policzono.
-Dlatego „Cofnij”, które przywraca starą cenę, trafia też na jej cenę zakupu.
+Zakupy są zapamiętane razem z ilością i ceną sprzedaży wiersza, którego dotyczą.
+Dlatego „Cofnij”, które przywraca stary wiersz, trafia też na jego zakup.
 """
 
-from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol
 
@@ -13,6 +12,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from kosztorys.contracts import Contract, Offer, OfferLine
+from kosztorys.ekrany.oferta.wycena import Purchase
 from kosztorys.sample import SampleRepository
 
 
@@ -45,29 +45,29 @@ class Issued(Contract):
 
 class Extras(Contract):
     detail: Detail = Detail.POSITIONS
-    costs: dict[str, Decimal | None] = {}
+    purchases: dict[str, Purchase] = {}
 
     def knows(self, line: OfferLine) -> bool:
-        return _cost_key(line) in self.costs
+        return _key(line) in self.purchases
 
-    def cost(self, line: OfferLine) -> Decimal | None:
-        return self.costs.get(_cost_key(line))
-
-
-def _cost_key(line: OfferLine) -> str:
-    return f"{line.position_id}|{line.price:.2f}"
+    def purchase(self, line: OfferLine) -> Purchase:
+        return self.purchases[_key(line)]
 
 
-def priced(lines: tuple[OfferLine, ...], costs: dict[str, Decimal | None]) -> dict:
-    """Ceny zakupu do zapamiętania przy obecnych cenach sprzedaży."""
-    return {_cost_key(line): costs.get(line.position_id) for line in lines if line.position_id}
+def _key(line: OfferLine) -> str:
+    return f"{line.position_id}|{line.quantity.normalize():f}|{line.price:.2f}"
+
+
+def by_line(lines: tuple[OfferLine, ...], purchases: dict[str, Purchase]) -> dict[str, Purchase]:
+    """Zakupy do zapamiętania przy obecnych wierszach."""
+    return {_key(line): purchases[line.position_id] for line in lines if line.position_id}
 
 
 class Store(Protocol):
     def extras(self, investment_id: int) -> dict[str, Extras]: ...
     def issued(self, investment_id: int) -> dict[str, Issued]: ...
-    def remember(self, investment_id: int, offer_id: str, detail: Detail, costs: dict) -> None:
-        """Ustawia widok klienta i dopisuje ceny zakupu do już zapamiętanych."""
+    def remember(self, investment_id: int, offer_id: str, detail: Detail, purchases: dict) -> None:
+        """Ustawia widok klienta i dopisuje zakupy do już zapamiętanych."""
     def issue(self, issued: Issued) -> bool:
         """Zapisuje wydaną ofertę. False oznacza, że była już wydana."""
 
@@ -85,9 +85,9 @@ class MemoryStore:
     def issued(self, investment_id: int) -> dict[str, Issued]:
         return {offer: e for (i, offer), e in list(self._issued.items()) if i == investment_id}
 
-    def remember(self, investment_id: int, offer_id: str, detail: Detail, costs: dict) -> None:
+    def remember(self, investment_id: int, offer_id: str, detail: Detail, purchases: dict) -> None:
         old = self._extras.get((investment_id, offer_id), Extras())
-        self._extras[investment_id, offer_id] = Extras(detail=detail, costs=old.costs | costs)
+        self._extras[investment_id, offer_id] = Extras(detail=detail, purchases=old.purchases | purchases)
 
     def issue(self, issued: Issued) -> bool:
         key = issued.offer.investment_id, issued.offer.id
@@ -101,10 +101,10 @@ class DatabaseStore:
     def extras(self, investment_id: int) -> dict[str, Extras]:
         with self._pool.connection() as conn:
             rows = conn.execute(
-                "SELECT offer_id, detail, costs FROM offer_extras WHERE investment_id = %s",
+                "SELECT offer_id, detail, purchases FROM offer_extras WHERE investment_id = %s",
                 (investment_id,),
             ).fetchall()
-        return {id: Extras(detail=detail, costs=costs) for id, detail, costs in rows}
+        return {id: Extras(detail=detail, purchases=saved) for id, detail, saved in rows}
 
     def issued(self, investment_id: int) -> dict[str, Issued]:
         with self._pool.connection() as conn:
@@ -114,13 +114,13 @@ class DatabaseStore:
             ).fetchall()
         return {id: Issued.model_validate(data) for id, data in rows}
 
-    def remember(self, investment_id: int, offer_id: str, detail: Detail, costs: dict) -> None:
-        saved = Jsonb({key: None if cost is None else str(cost) for key, cost in costs.items()})
+    def remember(self, investment_id: int, offer_id: str, detail: Detail, purchases: dict) -> None:
+        saved = Jsonb({key: item.model_dump(mode="json") for key, item in purchases.items()})
         with self._pool.connection() as conn:
             conn.execute(
-                "INSERT INTO offer_extras (investment_id, offer_id, detail, costs) "
+                "INSERT INTO offer_extras (investment_id, offer_id, detail, purchases) "
                 "VALUES (%s, %s, %s, %s) ON CONFLICT (investment_id, offer_id) DO UPDATE "
-                "SET detail = excluded.detail, costs = offer_extras.costs || excluded.costs",
+                "SET detail = excluded.detail, purchases = offer_extras.purchases || excluded.purchases",
                 (investment_id, offer_id, detail, saved),
             )
 
