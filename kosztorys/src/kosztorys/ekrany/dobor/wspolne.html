@@ -1,0 +1,17 @@
+{# Odświeża treść po zmianie, w panelu i na całej stronie. Z odpowiedzi bierze tylko #dobor. #}
+{% macro refresh(url) -%}
+<span hidden hx-get="{{ url }}" hx-trigger="zmiana from:body" {{ swap() }}></span>
+{%- endmacro %}
+
+{% macro swap() -%}
+hx-target="#dobor" hx-select="#dobor" hx-swap="outerHTML ignoreTitle:true"
+{%- endmacro %}
+
+{% macro buy(purchase) -%}
+{% if purchase.package == 1 %}{{ purchase.bought|liczba }} {{ purchase.unit }}
+{%- else %}{{ purchase.packages }} × {{ purchase.package|liczba }} {{ purchase.unit }} = {{ purchase.bought|liczba }} {{ purchase.unit }}{% endif %}
+{%- endmacro %}
+
+{% macro price(item, unit) -%}
+{{ item.net|kwota }}/{{ unit }}, {{ item.supplier }}, {{ item.valid_on|dzien }}
+{%- endmacro %}
