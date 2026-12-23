@@ -2,13 +2,13 @@
 
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from math import hypot
 from pathlib import Path
 
 from pdfminer.high_level import extract_pages
-from pdfminer.layout import LAParams, LTCurve, LTTextContainer, LTTextLine
+from pdfminer.layout import LAParams, LTCurve, LTPage, LTTextContainer, LTTextLine
 
 METERS_PER_POINT = 0.0254 / 72
 
@@ -46,6 +46,14 @@ class DrawingError(ValueError):
     """Rysunku nie da się zmierzyć."""
 
 
+class ScaleError(DrawingError):
+    """Rysunek jest czytelny, ale nie wiadomo, w jakiej skali."""
+
+    def __init__(self, message: str, drawing: Drawing):
+        super().__init__(message)
+        self.drawing = drawing  # w skali 1:1, tylko do rozpoznania rodzaju rysunku
+
+
 def distance(a: Point, b: Point) -> float:
     return hypot(a[0] - b[0], a[1] - b[1])
 
@@ -65,20 +73,33 @@ def _text_lines(container: LTTextContainer) -> Iterator[LTTextLine]:
             yield from _text_lines(item)
 
 
-def _scale(texts: list[Text]) -> int:
+def _scale(texts: list[Text]) -> int | str:
+    """Skala albo powód, dla którego jej nie znamy."""
     found = Counter(
         int(m[1]) for t in texts if (m := re.fullmatch(r"(?:skala:?\s*)?1\s*:\s*(\d+)", t.value, re.I))
     )
     if len(found) != 1:
-        raise DrawingError(
-            "Nie ma skali na rysunku." if not found else f"Kilka skal na rysunku: {sorted(found)}."
-        )
+        return "Nie ma skali na rysunku." if not found else f"Kilka skal na rysunku: {sorted(found)}."
     return next(iter(found))
 
 
 def read_drawing(path: str | Path, scale: int | None = None) -> Drawing:
     """Czyta pierwszą stronę. Skalę można podać, gdy rysunek jej nie ma."""
-    page = next(iter(extract_pages(path, page_numbers=[0], laparams=LAParams())))
+    return _drawing(next(iter(extract_pages(path, page_numbers=[0], laparams=LAParams()))), scale)
+
+
+def read_pages(
+    path: str | Path, scales: Mapping[int, int] | None = None
+) -> Iterator[tuple[int, Drawing | DrawingError]]:
+    """Czyta kolejne strony, licząc od 1. Strona nie do zmierzenia daje błąd zamiast rysunku."""
+    for number, page in enumerate(extract_pages(path, laparams=LAParams()), 1):
+        try:
+            yield number, _drawing(page, (scales or {}).get(number))
+        except DrawingError as error:
+            yield number, error
+
+
+def _drawing(page: LTPage, scale: int | None) -> Drawing:
     raw_texts, raw_strokes = [], []
     for item in page:
         if isinstance(item, LTTextContainer):
@@ -88,6 +109,12 @@ def read_drawing(path: str | Path, scale: int | None = None) -> Drawing:
     if not raw_strokes:
         raise DrawingError("Strona nie ma linii wektorowych, to prawdopodobnie skan.")
     scale = scale or _scale(raw_texts)
+    if isinstance(scale, str):
+        raise ScaleError(scale, _scaled(raw_texts, raw_strokes, 1))
+    return _scaled(raw_texts, raw_strokes, scale)
+
+
+def _scaled(raw_texts: list[Text], raw_strokes: list[LTCurve], scale: int) -> Drawing:
     k = METERS_PER_POINT * scale
     return Drawing(
         texts=[Text(t.value, t.x0 * k, t.y0 * k, t.x1 * k, t.y1 * k) for t in raw_texts],

@@ -1,7 +1,7 @@
 """Lista materiałów na ogrzewanie podłogowe z pętli zmierzonych na rysunkach."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from math import pi
 
@@ -25,14 +25,17 @@ class Assumptions:
 
 @dataclass(frozen=True)
 class Item:
+    key: str  # stały, nie zależy od ilości ani od brzmienia nazwy
     name: str
     quantity: float
     unit: str
     basis: Basis
     how: str
+    loops: tuple[tuple[int, Loop], ...]  # numer rysunku i pętla, z których wynika ilość
+    attributes: dict[str, str | float] = field(default_factory=dict)
 
 
-def _room(loop: Loop) -> str:
+def room(loop: Loop) -> str:
     return loop.name.split("_")[0]
 
 
@@ -63,7 +66,7 @@ def _perimeters(loops: list[Loop]) -> tuple[float, float]:
     """Długość taśmy przy ścianach i styków między polami w jednym pomieszczeniu."""
     rooms = defaultdict(list)
     for loop in loops:
-        rooms[_room(loop)].append(loop)
+        rooms[room(loop)].append(loop)
     edge = joints = 0.0
     for fields in rooms.values():
         boxes = []
@@ -97,62 +100,82 @@ def cut_plan(lengths: list[float], spools: tuple[int, ...]) -> list[int]:
     return sorted((min(s for s in spools if s >= largest - free) for free in left), reverse=True)
 
 
-def _outlets(drawings: list[list[Loop]]) -> list[int]:
-    """Liczba wyjść każdego rozdzielacza."""
+def _by_manifold(drawings: list[list[Loop]]) -> list[list[tuple[int, Loop]]]:
+    """Pętle każdego rozdzielacza, od największego."""
     result = []
-    for loops in drawings:
-        counts: dict[int, int] = defaultdict(int)
+    for number, loops in enumerate(drawings):
+        groups: dict[int, list[Loop]] = defaultdict(list)
         for loop in loops:
             if loop.manifold is not None:
-                counts[loop.manifold] += 1
-        if not counts:
+                groups[loop.manifold].append(loop)
+        if not groups:
             continue
         for loop in loops:
             if loop.manifold is None:
-                counts[min(counts, key=counts.get)] += 1
-        result += counts.values()
-    return sorted(result, reverse=True)
+                min(groups.values(), key=_outlets).append(loop)
+        result += [[(number, loop) for loop in group] for group in groups.values()]
+    return sorted(result, key=lambda group: _outlets([l for _, l in group]), reverse=True)
+
+
+def _outlets(loops: list[Loop]) -> int:
+    return sum(loop.circuits for loop in loops)
+
+
+def _purchase(lengths: list[float], spools: tuple[int, ...]) -> str:
+    try:
+        bought = cut_plan(lengths, spools)
+    except ValueError as error:
+        return str(error)
+    return "zakup: " + " + ".join(f"{bought.count(s)} x {s} m" for s in sorted(set(bought), reverse=True))
 
 
 def materials(drawings: list[list[Loop]], given: Assumptions = Assumptions()) -> list[Item]:
-    loops = [loop for drawing in drawings for loop in drawing]
-    lengths = [loop.length for loop in loops]
+    used = tuple((number, loop) for number, drawing in enumerate(drawings) for loop in drawing)
+    loops = [loop for _, loop in used]
+    circuits = _outlets(loops)
+    lengths = [loop.circuit for loop in loops for _ in range(loop.circuits)]
     pipe = sum(lengths)
     area = sum(loop.area for loop in loops)
-    outlets = _outlets(drawings)
+    manifolds: dict[int, list[list[tuple[int, Loop]]]] = defaultdict(list)
+    for group in _by_manifold(drawings):
+        manifolds[_outlets([loop for _, loop in group])].append(group)
     edge = joints = 0.0
     for drawing in drawings:
         e, j = _perimeters(drawing)
         edge, joints = edge + e, joints + j
-    spools = cut_plan(lengths, given.spools)
-    bought = " + ".join(f"{spools.count(s)} x {s} m" for s in sorted(set(spools), reverse=True))
     volume = area * given.screed_thickness - pipe * pi * given.pipe_diameter**2 / 4
+    thickness = given.screed_thickness * 1000
     M, C, E = Basis
-    items = [
-        Item("Rura do pętli podłogówki", pipe, "m", M, f"{len(loops)} pętli, zakup: {bought}"),
+    return [
+        Item("rura", "Rura do pętli podłogówki", pipe, "m", M,
+             f"{circuits} pętli, {_purchase(lengths, given.spools)}", used,
+             {"średnica [mm]": given.pipe_diameter * 1000}),
         *(
-            Item(f"Rozdzielacz, {n} wyjść", outlets.count(n), "szt.", C, "pętle zbiegające się w jednym miejscu")
-            for n in sorted(set(outlets), reverse=True)
+            Item(f"rozdzielacz-{n}", f"Rozdzielacz, {n} wyjść", len(groups), "szt.", C,
+                 "pętle zbiegające się w jednym miejscu", tuple(p for g in groups for p in g), {"wyjścia": n})
+            for n, groups in manifolds.items()
         ),
-        Item("Szafka rozdzielacza", len(outlets), "szt.", C, "jedna na rozdzielacz"),
-        Item("Złączka zaciskowa do rury", 2 * len(loops), "szt.", C, "dwie na pętlę"),
-        Item("Siłownik", len(loops), "szt.", C, "jeden na pętlę"),
-        Item("Skrzynka połączeniowa", sum(-(-n // given.box_actuators) for n in outlets), "szt.", C,
-             f"do {given.box_actuators} siłowników każda"),
-        Item("Termostat pokojowy", sum(len({_room(l) for l in d}) for d in drawings), "szt.", E, "jeden na pomieszczenie"),
-        Item("Izolacja pod ogrzewanie", area, "m²", C, "suma powierzchni pól, bez zapasu"),
-        Item("Mocowanie rur", area, "m²", C, "suma powierzchni pól"),
-        Item("Taśma brzegowa", edge, "m", E, "obwody pól grzewczych w pomieszczeniach"),
-        Item("Profil dylatacyjny", joints, "m", E, "styki pól w tym samym pomieszczeniu"),
-        Item("Wylewka", volume, "m³", E, f"grubość {given.screed_thickness * 1000:.0f} mm minus objętość rur"),
+        Item("szafka", "Szafka rozdzielacza", sum(map(len, manifolds.values())), "szt.", C, "jedna na rozdzielacz", used),
+        Item("zlaczka", "Złączka zaciskowa do rury", 2 * circuits, "szt.", C, "dwie na pętlę", used),
+        Item("silownik", "Siłownik", circuits, "szt.", C, "jeden na pętlę", used),
+        Item("skrzynka", "Skrzynka połączeniowa",
+             sum(-(-n // given.box_actuators) * len(groups) for n, groups in manifolds.items()), "szt.", C,
+             f"do {given.box_actuators} siłowników każda", used),
+        Item("termostat", "Termostat pokojowy", sum(len({room(l) for l in d}) for d in drawings), "szt.", E,
+             "jeden na pomieszczenie", used),
+        Item("izolacja", "Izolacja pod ogrzewanie", area, "m²", C, "suma powierzchni pól, bez zapasu", used),
+        Item("mocowanie", "Mocowanie rur", area, "m²", C, "suma powierzchni pól", used),
+        Item("tasma", "Taśma brzegowa", edge, "m", E, "obwody pól grzewczych w pomieszczeniach", used),
+        Item("dylatacja", "Profil dylatacyjny", joints, "m", E, "styki pól w tym samym pomieszczeniu", used),
+        Item("wylewka", "Wylewka", volume, "m³", E, f"grubość {thickness:.0f} mm minus objętość rur", used,
+             {"grubość [mm]": thickness}),
     ]
-    return items
 
 
 def concerns(drawings: list[list[Loop]], given: Assumptions = Assumptions()) -> list[str]:
     return [
-        f"Pętla {loop.name} ma {loop.length:.0f} m, czyli więcej niż {given.max_loop:.0f} m. Rozważ podział."
+        f"Pętla {loop.name} ma {loop.circuit:.0f} m, czyli więcej niż {given.max_loop:.0f} m. Rozważ podział."
         for drawing in drawings
         for loop in drawing
-        if loop.length > given.max_loop
+        if loop.circuit > given.max_loop
     ]
