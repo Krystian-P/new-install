@@ -1,0 +1,57 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Wspólne klocki{% endblock %}
+{% block body %}
+<p class="muted">Strona dla osób, które robią ekrany. Opis każdego klocka jest w pliku templates/ui.html.</p>
+
+<h3>Przyciski</h3>
+<div class="row">
+  {{ ui.button("Główny", type="button") }}
+  {{ ui.button("Drugi", "secondary", "button") }}
+  {{ ui.button("Usuwanie", "danger", "button") }}
+  {{ ui.button("Cichy", "quiet", "button") }}
+  {{ ui.button("Wyłączony", type="button", disabled=true) }}
+  {{ ui.link_button("Link", "/klocki") }}
+</div>
+
+<h3>Pola</h3>
+{{ ui.field("nazwa", "Nazwa", "Salon", help="Podpowiedź pod polem.") }}
+{{ ui.field("ilosc", "Ilość", "12,x", unit="m", error="Wpisz liczbę.", inputmode="decimal") }}
+{{ ui.select("rodzaj", "Rodzaj", [("material", "Materiał"), ("robota", "Robota")], "robota") }}
+{{ ui.textarea("uwagi", "Uwagi", "Dzwonić po 15.") }}
+{{ ui.checkbox("zakres", "Wykonuje nasza firma", true) }}
+
+<h3>Tabela</h3>
+{% set rows = [] %}
+{% for p in positions %}{% set _ = rows.append([p.name, p.room, p.quantity|liczba ~ " " ~ p.unit, ui.badge(p.certainty)]) %}{% endfor %}
+{{ ui.table("Rura według pomieszczeń", ["Nazwa", "Pomieszczenie", ("Ilość", "number"), "Skąd"], rows) }}
+
+<h3>Znacznik źródła</h3>
+<div class="row">{% for source in sources %}{{ ui.source(source, example) }}{% endfor %}</div>
+
+<h3>Znaczniki stanu</h3>
+<div class="row">{{ ui.badge("nowa") }}{{ ui.badge("wygrana", "good") }}{{ ui.badge("cena nieaktualna", "warning") }}{{ ui.badge("przegrana", "bad") }}</div>
+
+<h3>Komunikaty</h3>
+{{ ui.message("Zwykła informacja.") }}
+{{ ui.message("Udało się.", "good") }}
+{{ ui.message("Warto sprawdzić.", "warning") }}
+{{ ui.message("Coś poszło nie tak.", "error") }}
+
+<h3>Cofnij</h3>
+<p>Po każdym zapisie pojawia się na dole komunikat z przyciskiem „Cofnij”. Prawdziwy przykład: dodaj inwestycję na pulpicie.</p>
+{{ ui.button("Pokaż komunikat", "secondary", "button", attrs={"data-klocki-komunikat": true}) }}
+
+<h3>Panel boczny i okno</h3>
+<div class="row">
+  {{ ui.panel_button("Otwórz panel", "/klocki/panel") }}
+  {{ ui.button("Otwórz okno", "secondary", "button", attrs={"data-open": "klocki-okno"}) }}
+</div>
+{% call ui.window("klocki-okno", "Usunąć pozycję?") %}
+<p>Pozycję będzie można przywrócić przyciskiem „Cofnij”.</p>
+<div class="row">{{ ui.button("Usuń", "danger", "button", attrs={"data-close": true}) }}{{ ui.button("Zostaw", "secondary", "button", attrs={"data-close": true}) }}</div>
+{% endcall %}
+
+<h3>Pusty stan</h3>
+{% call ui.empty("Nie ma jeszcze żadnej pozycji", "Dodaj pierwszą ręcznie albo wgraj projekt.") %}{{ ui.button("Dodaj pozycję", type="button") }}{% endcall %}
+{% endblock %}

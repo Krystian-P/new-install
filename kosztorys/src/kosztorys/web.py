@@ -1,28 +1,33 @@
-"""Strona kosztorysu."""
+"""Aplikacja: start, logowanie, wykryte ekrany i cofanie zmian."""
 
-import logging
+import json
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
-from fastapi.templating import Jinja2Templates
-from starlette.datastructures import UploadFile
+from fastapi import Depends, FastAPI, Form, Request, Response
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
-from kosztorys import auth, db, drawings, storage
-
-log = logging.getLogger(__name__)
-COOKIE = "kosztorys_session"
-templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
+from kosztorys import auth, db, storage
+from kosztorys.database import DatabaseRepository
+from kosztorys.repository import Conflict
+from kosztorys.sample import SampleRepository
+from kosztorys.screens import Installed, discover
+from kosztorys.ui import COOKIE, Data, User, changed, current_user, is_htmx, make_templates, page
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    app.state.storage = storage.from_settings()
+    source = os.environ.get("KOSZTORYS_DANE", "baza")
+    if source not in ("baza", "przyklad"):
+        raise RuntimeError("KOSZTORYS_DANE może mieć wartość „baza” albo „przyklad”.")
+    sample = source == "przyklad"
+    # Wgrany plik trafia do bazy, więc przy danych przykładowych nie ma dokąd.
+    app.state.storage = None if sample else storage.from_settings()
     target = db.ensure_database(
         os.environ["DATABASE_URL"], os.environ.get("KOSZTORYS_DB", "kosztorys")
     )
@@ -35,36 +40,20 @@ async def lifespan(app: FastAPI):
                 os.environ.get("ADMIN_PASSWORD", ""),
             )
         app.state.pool = pool
+        app.state.data = SampleRepository() if sample else DatabaseRepository(pool)
         yield
 
 
-app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-
-
-def current_user(request: Request) -> tuple[int, str]:
-    with request.app.state.pool.connection() as conn:
-        user = auth.user_for(conn, request.cookies.get(COOKIE))
-    if user is None:
-        raise HTTPException(303, headers={"Location": "/logowanie"})
-    return user
-
-
-User = Annotated[tuple[int, str], Depends(current_user)]
-
-
-@app.get("/healthz")
 def healthz(request: Request):
     with request.app.state.pool.connection() as conn:
         conn.execute("SELECT 1")
     return {"ok": True}
 
 
-@app.get("/logowanie", response_class=HTMLResponse)
 def login_form(request: Request):
-    return templates.TemplateResponse(request, "login.html", {"error": None})
+    return page(request, "login.html", error=None)
 
 
-@app.post("/logowanie")
 def login(
     request: Request,
     login: Annotated[str, Form(max_length=200)],
@@ -73,14 +62,12 @@ def login(
     with request.app.state.pool.connection() as conn:
         token = auth.log_in(conn, login, password)
     if token is None:
-        return templates.TemplateResponse(
+        return page(
             request,
             "login.html",
-            {
-                "error": "Nie udało się zalogować. Sprawdź login i hasło. "
-                "Po wielu próbach odczekaj 15 minut."
-            },
-            status_code=401,
+            status=401,
+            error="Nie udało się zalogować. Sprawdź login i hasło. "
+            "Po wielu próbach odczekaj 15 minut.",
         )
     response = RedirectResponse("/", 303)
     response.set_cookie(
@@ -94,7 +81,6 @@ def login(
     return response
 
 
-@app.post("/wyloguj")
 def logout(request: Request):
     if token := request.cookies.get(COOKIE):
         with request.app.state.pool.connection() as conn:
@@ -104,141 +90,58 @@ def logout(request: Request):
     return response
 
 
-@app.get("/", response_class=HTMLResponse)
-def investments(request: Request, user: User):
-    with request.app.state.pool.connection() as conn:
-        rows = conn.execute(
-            "SELECT id, name, created_at FROM investments ORDER BY id DESC"
-        ).fetchall()
-    return templates.TemplateResponse(
-        request, "investments.html", {"rows": rows, "login": user[1]}
-    )
+def undo(
+    request: Request, user: User, data: Data, event_id: int, back: Annotated[str, Form()] = "/"
+) -> Response:
+    # Tylko adres w tej aplikacji, bo pole formularza można podmienić.
+    if not back.startswith("/") or back.startswith("//") or "\\" in back or not back.isprintable():
+        back = "/"
+    return changed(request, data.undo(event_id, user), back)
 
 
-@app.post("/inwestycje")
-def add_investment(
-    request: Request, user: User, name: Annotated[str, Form(max_length=200)]
-):
-    if name.strip():
-        with request.app.state.pool.connection() as conn:
-            conn.execute(
-                "INSERT INTO investments (name, created_by) VALUES (%s, %s)",
-                (name.strip(), user[0]),
-            )
-    return RedirectResponse("/", 303)
+async def conflict(request: Request, error: Conflict) -> Response:
+    if is_htmx(request):
+        return Response(status_code=409, headers={"HX-Trigger": json.dumps({"blad": str(error)})})
+    return page(request, "blad.html", status=409, title="Nie zapisano zmiany", text=str(error))
 
 
-def investment_page(
-    request: Request, investment_id: int, error: str | None = None, status: int = 200
-):
-    with request.app.state.pool.connection() as conn:
-        investment = conn.execute(
-            "SELECT id, name FROM investments WHERE id = %s", (investment_id,)
-        ).fetchone()
-        files = conn.execute(
-            "SELECT id, name, size, created_at FROM drawings "
-            "WHERE investment_id = %s ORDER BY id DESC",
-            (investment_id,),
-        ).fetchall()
-    if investment is None:
-        raise HTTPException(404)
-    return templates.TemplateResponse(
-        request,
-        "investment.html",
-        {
-            "investment": investment,
-            "files": files,
-            "error": error,
-            "can_upload": request.app.state.storage is not None,
-            "max_mb": drawings.MAX_MB,
-        },
-        status_code=status,
-    )
-
-
-@app.get("/inwestycje/{investment_id}", response_class=HTMLResponse)
-def investment(request: Request, user: User, investment_id: int):
-    return investment_page(request, investment_id)
-
-
-def investment_exists(request: Request, investment_id: int) -> bool:
-    with request.app.state.pool.connection() as conn:
-        return (
-            conn.execute(
-                "SELECT 1 FROM investments WHERE id = %s", (investment_id,)
-            ).fetchone()
-            is not None
+async def http_error(request: Request, error: HTTPException) -> Response:
+    if error.status_code == 404 and not is_htmx(request):
+        return page(
+            request, "blad.html", status=404, title="Nie ma takiej strony",
+            text="Adres jest błędny albo ktoś usunął to, czego szukasz.",
         )
+    return await http_exception_handler(request, error)
 
 
-# Formularz czytamy ręcznie, bo FastAPI wczytałby cały plik przed sprawdzeniem logowania.
-@app.post("/inwestycje/{investment_id}/pliki")
-async def add_drawing(request: Request, user: User, investment_id: int):
-    async def page(error: str, status: int):
-        return await run_in_threadpool(
-            investment_page, request, investment_id, error, status
+def _remember(screen: Installed):
+    def remember(request: Request) -> None:
+        request.state.screen = screen
+
+    return Depends(remember)
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.screens = discover()
+    app.state.templates = make_templates(app.state.screens)
+    app.add_exception_handler(Conflict, conflict)
+    app.add_exception_handler(HTTPException, http_error)
+
+    app.get("/healthz")(healthz)
+    app.get("/logowanie", response_class=HTMLResponse)(login_form)
+    app.post("/logowanie")(login)
+    app.post("/wyloguj")(logout)
+    app.post("/cofnij/{event_id}")(undo)
+    for screen in app.state.screens:
+        # Logowanie jest tutaj, żeby żaden ekran nie mógł o nim zapomnieć.
+        app.include_router(
+            screen.router, dependencies=[Depends(current_user), _remember(screen)]
         )
-
-    if request.app.state.storage is None:
-        return await page("Wgrywanie plików nie jest jeszcze włączone.", 503)
-    length = request.headers.get("content-length", "")
-    if not length.isdecimal():
-        raise HTTPException(411)
-    if int(length) > drawings.MAX_BYTES + 64 * 1024:  # Zapas na resztę formularza.
-        return await page(
-            f"Plik jest za duży. Największy dozwolony to {drawings.MAX_MB} MB.", 413
-        )
-    if not await run_in_threadpool(investment_exists, request, investment_id):
-        raise HTTPException(404)
-    async with request.form(max_files=1, max_fields=5) as form:
-        file = form.get("file")
-        if not isinstance(file, UploadFile) or not file.filename:
-            return await page("Wybierz plik PDF.", 400)
-        try:
-            await run_in_threadpool(
-                drawings.add,
-                request.app.state.pool,
-                request.app.state.storage,
-                investment_id,
-                user[0],
-                file.filename,
-                file.file,
-            )
-        except drawings.Rejected as error:
-            return await page(str(error), 400)
-        except storage.StorageError:
-            log.exception("Nie udało się zapisać pliku w magazynie")
-            return await page(
-                "Nie udało się zapisać pliku. Spróbuj ponownie za chwilę.", 502
-            )
-    return RedirectResponse(f"/inwestycje/{investment_id}", 303)
+        if (folder := screen.folder / "static").is_dir():
+            app.mount(f"/static/ekrany/{screen.name}", StaticFiles(directory=folder))
+    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
+    return app
 
 
-@app.get("/pliki/{drawing_id}")
-def download_drawing(request: Request, user: User, drawing_id: int):
-    with request.app.state.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT investment_id, name, size, storage_key FROM drawings WHERE id = %s",
-            (drawing_id,),
-        ).fetchone()
-    if row is None:
-        raise HTTPException(404)
-    investment_id, name, size, key = row
-    failed = "Nie udało się pobrać pliku. Spróbuj ponownie za chwilę."
-    if request.app.state.storage is None:
-        return investment_page(request, investment_id, failed, 503)
-    try:
-        content = request.app.state.storage.read(key)
-    except storage.StorageError:
-        log.exception("Nie udało się odczytać pliku z magazynu")
-        return investment_page(request, investment_id, failed, 502)
-    return StreamingResponse(
-        content,
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}",
-            "Content-Length": str(size),
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, no-store",
-        },
-    )
+app = create_app()
