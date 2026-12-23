@@ -1,0 +1,10 @@
+.ustawienia-naglowek { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-top: 2.5rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+section:first-of-type > .ustawienia-naglowek { margin-top: 1rem; }
+.list .ustawienia-wiersz { flex-wrap: nowrap; justify-content: space-between; }
+.ustawienia-para { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 1rem; max-width: 40rem; }
+.ustawienia-para .field { margin: .5rem 0; }
+.ustawienia-grupa { max-width: 40rem; margin: 1rem 0; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.ustawienia-grupa legend { padding: 0 .4rem; font-weight: 600; }
+.ustawienia-grupa summary { display: flex; align-items: center; min-height: var(--touch); color: var(--accent); font-weight: 600; cursor: pointer; }
+.ustawienia-usun { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.ustawienia-wiersz > .button { flex: none; }

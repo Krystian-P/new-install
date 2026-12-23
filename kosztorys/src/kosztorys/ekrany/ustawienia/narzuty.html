@@ -1,0 +1,24 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "ustawienia/formularz.html" as f %}
+{% block title %}Narzuty i zapasy{% endblock %}
+{% block body %}
+{{ f.back(layout) }}
+{% if unchanged %}{{ ui.message("Nic się nie zmieniło, więc nie ma czego zapisać.") }}{% endif %}
+{% if errors %}{{ ui.message("Popraw zaznaczone pola.", "error") }}{% endif %}
+{{ f.start(layout, "/ustawienia/narzuty") }}
+  {{ f.version(values) }}
+  {{ f.percent(ui, "default", "Narzut domyślny", values, errors) }}
+  <p class="muted">Pusty narzut oznacza narzut domyślny, a pusty zapas brak zapasu.</p>
+  {% for c in categories %}
+  <fieldset class="ustawienia-grupa">
+    <legend>{{ c.label }}</legend>
+    <div class="ustawienia-para">
+      {{ f.percent(ui, "margin-" ~ c, "Narzut", values, errors) }}
+      {{ f.percent(ui, "waste-" ~ c, "Zapas", values, errors) }}
+    </div>
+  </fieldset>
+  {% endfor %}
+  {{ ui.button("Zapisz") }}
+</form>
+{% endblock %}
