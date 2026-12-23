@@ -19,7 +19,7 @@ screen = Screen("Katalog", Place.MENU, order=30)
 router = APIRouter()
 
 PAGE = 50
-RULE = "cena-aktualna"  # zasada w ustawieniach firmy: ile dni cena jest aktualna
+RULE = "waznosc-ceny"  # zasada w ustawieniach firmy, wspólna z innymi ekranami
 DEFAULT_DAYS = 90
 FAVOURITES = {"producent": "producers", "system": "systems"}
 
@@ -352,7 +352,7 @@ def save_days(request: Request, user: User, data: Data, days: Text = ""):
     value = _decimal(days, Decimal(1), Decimal(3650), 1)
     if value is None or value != int(value):
         return _prices_page(request, data, days, "Wpisz pełną liczbę dni, od 1 do 3650.")
-    rule = Rule(id=RULE, name="Cena z hurtowni jest aktualna", value=value, unit="dni")
+    rule = Rule(id=RULE, name="Ważność ceny z hurtowni", value=value, unit="dni")
     settings = data.get(CompanySettings, "firma")
     if settings:
         rules = [rule if r.id == RULE else r for r in settings.rules]

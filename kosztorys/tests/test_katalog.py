@@ -142,6 +142,8 @@ def test_deadline_decides_what_is_stale(web):
     web.post("/katalog/ceny/termin", data={"days": "30"})
     assert web.get(PIPE).text.count("cena nieaktualna") == 1
     settings = app.state.data.get(CompanySettings, "firma")
+    # Pod tym identyfikatorem termin czytają też inne ekrany.
+    assert {r.id: r.value for r in settings.rules}["waznosc-ceny"] == 30
     assert settings.rules[: len(rules)] == rules and settings.default_margin == 20
     web.post("/katalog/ceny/termin", data={"days": "60"})
     assert len(app.state.data.get(CompanySettings, "firma").rules) == len(rules) + 1
