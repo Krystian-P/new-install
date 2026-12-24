@@ -1,0 +1,29 @@
+{% import "ui.html" as ui with context %}{% import "materialy/makra.html" as m with context %}
+{% set p = opened %}
+<dl class="facts">
+  {% if not row.own %}<div><dt>Z projektu</dt><dd>{% if p.calculated is not none %}{{ p.calculated|liczba }} {{ p.unit }}{% else %}brak danych{% endif %}</dd></div>{% endif %}
+  {% if p.entered is not none %}<div><dt>Wpisane ręcznie</dt><dd>{{ p.entered|liczba }} {{ p.unit }}{% if entered_by %}<br><small class="muted">{{ entered_by.who }}, {{ entered_by.at|dzien }}</small>{% endif %}</dd></div>{% endif %}
+  {% if p.entered is not none and p.calculated is not none %}{% set diff = p.entered - p.calculated %}
+  <div><dt>Różnica</dt><dd>{% if diff %}{{ "+" if diff > 0 }}{{ diff|liczba }} {{ p.unit }}{% if p.calculated %} ({{ "+" if diff > 0 }}{{ (diff * 100 / p.calculated)|liczba(1) }}%){% endif %}{% else %}bez różnicy{% endif %}</dd></div>{% endif %}
+  <div><dt>Razem z zapasem {{ row.waste|liczba }}%</dt><dd>{% if row.total is not none %}{{ row.total|liczba }} {{ p.unit }}{% else %}–{% endif %}{% if p.waste is none and row.waste %}<br><small class="muted">zapas z ustawień firmy</small>{% endif %}</dd></div>
+  <div><dt>{{ p.category.label }}{% if p.part %}: {{ p.part }}{% endif %}</dt><dd>{% if scope %}wykonuje: {{ scope.performer }}{% else %}{{ "w naszym zakresie" if p.in_scope else "poza naszym zakresem" }}{% endif %}</dd></div>
+  {% for name, value in p.attributes.items() %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+</dl>
+{% if p.entered is not none and p.calculated is not none %}<p>Obowiązuje ilość wpisana ręcznie. Ponowne liczenie projektu jej nie zmieni.</p>{% endif %}
+<h3>Skąd ilość</h3>
+{% if p.explanation %}<p>{{ p.explanation }}</p>{% endif %}
+{% if p.sources %}<div class="row">{% for source in p.sources %}{{ ui.source(source, investment.id) }}{% endfor %}</div>
+{% elif not p.explanation %}<p class="muted">Program nie podał źródła.</p>{% endif %}
+{% for issue in issues %}
+{% if loop.first %}<h3>Sprawy, które mogą zmienić ilość</h3>{% endif %}
+<p><a href="{{ address(issue) }}">{{ issue.title }}</a> {{ ui.badge(issue.status) }}
+{% for option in issue.options %}{% for e in option.effects if e.position_id == p.id %}<br>{{ option.label }}: {{ e.quantity|liczba }} {{ p.unit }}{% endfor %}{% endfor %}</p>
+{% endfor %}
+{% if row.own %}
+<h3>Popraw opis</h3>
+<form method="post" action="/inwestycje/{{ investment.id }}/materialy/opis" data-materialy-formularz>
+  <input type="hidden" name="id" value="{{ p.id }}">
+  {{ m.description("opis-" ~ p.id ~ "-", categories, kinds, p) }}
+  <div class="row">{{ ui.button("Zapisz opis") }}{{ ui.button("Usuń pozycję", "danger", "button", attrs={"data-usun": p.id}) }}</div>
+</form>
+{% endif %}

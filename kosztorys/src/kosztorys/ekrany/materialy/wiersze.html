@@ -1,0 +1,2 @@
+{% import "materialy/makra.html" as m with context %}
+<table>{% for row in rows %}<tbody data-id="{{ row.position.id }}">{{ m.row(row, investment) }}</tbody>{% endfor %}</table>
