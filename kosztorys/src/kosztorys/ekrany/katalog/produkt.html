@@ -37,7 +37,7 @@
 <div class="row">{{ ui.panel_button("Dodaj cenę", base ~ "/cena", "primary") }}</div>
 {% if offers %}
   {{ prices("Najnowsza cena każdego dostawcy, za " ~ product.unit, offers, true) }}
-  <p class="note">Cena jest nieaktualna, gdy ma więcej niż {{ days }} dni. <a href="/katalog/ceny">Zmień termin</a></p>
+  {% if days %}<p class="note">Cena jest nieaktualna, gdy ma więcej niż {{ days }} dni. <a href="/katalog/ceny">Zmień termin</a></p>{% endif %}
 {% else %}
   {{ ui.empty("Nie ma jeszcze aktualnej ceny", "Dodaj cenę z telefonu, faktury albo cennika.") }}
 {% endif %}

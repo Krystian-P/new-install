@@ -63,6 +63,10 @@ def _rows(investments: list[Investment], data: Repository) -> list[Row]:
     ]
 
 
+def _price_age(data: Repository) -> int | None:
+    return price_max_age(data.get(CompanySettings, "firma") or CompanySettings())
+
+
 @router.get("/")
 def show(
     request: Request, data: Data, szukaj: str = "", stan: str = "", kolejnosc: str = "",
@@ -95,6 +99,7 @@ def show(
         issues=issues[:SHOWN],
         issue_count=len(issues),
         by_id={i.id: i for i in investments},
+        price_age=_price_age(data),
         events=data.events(limit=8),
         plural=plural,
     )
@@ -111,7 +116,7 @@ def issues(request: Request, data: Data):
 @router.get("/pulpit/ceny")
 def prices(request: Request, data: Data):
     """Cała lista albo, dla htmx, skrót na pulpit. Osobno, bo czyta cały cennik."""
-    max_age = price_max_age(data.get(CompanySettings, "firma") or CompanySettings())
+    max_age = _price_age(data)
     stale = stale_prices(data, _today(), max_age)
     short = is_htmx(request)
     shown = with_products(data, stale[:SHOWN_PRICES] if short else stale)

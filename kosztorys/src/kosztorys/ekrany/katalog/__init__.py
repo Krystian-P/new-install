@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from kosztorys.contracts import Category, CompanySettings, Match, Price, Product, Rule
 from kosztorys.ekrany.katalog.indeks import SYSTEM, Index, count_categories, kind_label, load
 from kosztorys.repository import Conflict, Delete, Repository, Save, Unchanged, Update
-from kosztorys.rules import PRICE_AGE_RULE, price_max_age
+from kosztorys.rules import PRICE_AGE_RULE, is_older, price_max_age
 from kosztorys.ui import WARSAW, Data, Place, Screen, User, changed, is_htmx, page
 
 screen = Screen("Katalog", Place.MENU, order=30)
@@ -29,7 +29,7 @@ def _today() -> date:
     return datetime.now(WARSAW).date()
 
 
-def _days(data: Repository) -> int:
+def _days(data: Repository) -> int | None:
     return price_max_age(data.get(CompanySettings, "firma") or CompanySettings())
 
 
@@ -332,7 +332,7 @@ def _prices_page(request: Request, data: Repository, values: str | None = None, 
     suppliers = []
     for supplier in index.suppliers:
         if prices := index.discountable(supplier, today):
-            stale = sum((today - p.valid_on).days > days for p in prices)
+            stale = sum(is_older(p, today, days) for p in prices)
             suppliers.append((supplier, len(prices), stale, _span(prices)))
     return _form(
         request, "ceny.html", {"days": error} if error else {}, suppliers=suppliers,
@@ -347,9 +347,13 @@ def show_prices(request: Request, data: Data):
 
 @router.post("/katalog/ceny/termin")
 def save_days(request: Request, user: User, data: Data, days: Text = ""):
+    if not days.strip():
+        return _remove_days(request, user, data)
     value = _decimal(days, Decimal(1), Decimal(3650), 1)
     if value is None or value != int(value):
-        return _prices_page(request, data, days, "Wpisz pełną liczbę dni, od 1 do 3650.")
+        return _prices_page(
+            request, data, days, "Wpisz pełną liczbę dni, od 1 do 3650, albo zostaw puste."
+        )
     rule = Rule(id=PRICE_AGE_RULE, name="Ważność ceny z hurtowni", value=value, unit="dni")
     settings = data.get(CompanySettings, "firma")
     if settings:
@@ -465,3 +469,15 @@ def save_favourite(
             )
     known = produkt and data.get(Product, produkt)
     return RedirectResponse(f"/katalog/produkty/{known.id}" if known else "/katalog/ulubione", 303)
+
+
+def _remove_days(request: Request, user: User, data: Repository):
+    """Termin jest nieobowiązkowy. Bez niego żadna cena nie dostaje znacznika."""
+    settings = data.get(CompanySettings, "firma")
+    if settings is None or price_max_age(settings) is None:
+        return RedirectResponse("/katalog/ceny", 303)
+    rules = tuple(r for r in settings.rules if r.id != PRICE_AGE_RULE)
+    event = data.change(
+        user, "Usunięto termin ważności cen", Unchanged(settings), Update(settings, rules=rules)
+    )
+    return changed(request, event, "/katalog/ceny")

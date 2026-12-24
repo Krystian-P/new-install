@@ -16,7 +16,7 @@ from kosztorys.contracts import (
 )
 
 WHOLE = "Całość"  # wpis o całej kategorii; wpis o części ma pierwszeństwo
-PRICE_AGE_RULE, DEFAULT_PRICE_AGE = "waznosc-ceny", 90  # dni
+PRICE_AGE_RULE = "waznosc-ceny"  # w dniach; bez niej żadna cena nie jest nieaktualna
 
 
 def is_pieces(unit: str) -> bool:
@@ -55,13 +55,17 @@ def quantity_with_waste(position: Position, settings: CompanySettings) -> Decima
     return rounded(position.quantity * (100 + waste_percent(position, settings)) / 100, position.unit)
 
 
-def price_max_age(settings: CompanySettings) -> int:
-    """Po ilu dniach cena jest nieaktualna."""
-    return next((int(r.value) for r in settings.rules if r.id == PRICE_AGE_RULE), DEFAULT_PRICE_AGE)
+def price_max_age(settings: CompanySettings) -> int | None:
+    """Po ilu dniach cena jest nieaktualna. None, gdy firma nie ustawiła terminu."""
+    return next((int(r.value) for r in settings.rules if r.id == PRICE_AGE_RULE), None)
+
+
+def is_older(price: Price, today: date, days: int | None) -> bool:
+    return days is not None and (today - price.valid_on).days > days
 
 
 def is_stale(price: Price, today: date, settings: CompanySettings) -> bool:
-    return (today - price.valid_on).days > price_max_age(settings)
+    return is_older(price, today, price_max_age(settings))
 
 
 def part_name(text: str) -> str:

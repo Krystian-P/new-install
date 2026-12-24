@@ -126,7 +126,9 @@ def test_browse_and_filter(web):
 def test_compares_suppliers(web):
     page = web.get(PIPE).text
     assert "Hurtownia Pierwsza" in page and "3,00\u00a0zł" in page and "cennik przykładowy" in page
-    assert "Hurtownia Druga" in page and "cena nieaktualna" in page and "01.03.2025" in page
+    assert "Hurtownia Druga" in page and "cena nieaktualna" not in page and "01.03.2025" in page
+    web.post("/katalog/ceny/termin", data={"days": "90"})
+    assert "cena nieaktualna" in web.get(PIPE).text
     assert web.get("/katalog/produkty/nie-ma").status_code == 404
 
 
@@ -147,6 +149,9 @@ def test_deadline_decides_what_is_stale(web):
     assert settings.rules[: len(rules)] == rules and settings.default_margin == 20
     web.post("/katalog/ceny/termin", data={"days": "60"})
     assert len(app.state.data.get(CompanySettings, "firma").rules) == len(rules) + 1
+    web.post("/katalog/ceny/termin", data={"days": ""})
+    assert app.state.data.get(CompanySettings, "firma").rules == rules
+    assert "cena nieaktualna" not in web.get(PIPE).text
     r = web.post("/katalog/ceny/termin", data={"days": "zero"})
     assert r.status_code == 422 and "Wpisz pełną liczbę dni" in r.text
 

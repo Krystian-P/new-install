@@ -68,10 +68,11 @@ def test_screens_agree_on_waste():
 
 def test_price_age():
     price = Price(id="c", product_id="r", supplier="H", list_price=Decimal(1), valid_on=date(2026, 1, 1))
-    assert not is_stale(price, date(2026, 4, 1), SETTINGS)  # 90 dni
-    assert is_stale(price, date(2026, 4, 2), SETTINGS)
-    rule = Rule(id="waznosc-ceny", name="Ważność", value=Decimal(365), unit="dni")
-    assert not is_stale(price, date(2026, 4, 2), CompanySettings(rules=(rule,)))
+    assert not is_stale(price, date(2036, 1, 1), CompanySettings())  # Termin jest nieobowiązkowy.
+    rule = Rule(id="waznosc-ceny", name="Ważność", value=Decimal(90), unit="dni")
+    company = CompanySettings(rules=(rule,))
+    assert not is_stale(price, date(2026, 4, 1), company)
+    assert is_stale(price, date(2026, 4, 2), company)
 
 
 def entry(part, performer, category=HEATING):

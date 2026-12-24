@@ -16,6 +16,7 @@ from kosztorys.contracts import (
 )
 from kosztorys.ekrany.pulpit.lista import urgency
 from kosztorys.repository import Repository
+from kosztorys.rules import is_older
 
 
 def open_issues(
@@ -45,17 +46,19 @@ class StalePrice:
     product: Product | None = None
 
 
-def stale_prices(data: Repository, today: date, max_age: int) -> list[StalePrice]:
+def stale_prices(data: Repository, today: date, max_age: int | None) -> list[StalePrice]:
     """Ceny starsze niż `max_age` dni, od najstarszej.
 
-    Pomija wygrane i przegrane, bo ich wycena jest już zamknięta.
+    Bez terminu nic nie jest nieaktualne. Pomija wygrane i przegrane, bo ich wycena jest już zamknięta.
     """
+    if max_age is None:
+        return []
     closed = (InvestmentStatus.WON, InvestmentStatus.LOST)
     active = {i.id: i for i in data.all(Investment) if i.status not in closed}
     matches = [m for m in data.all(Match) if m.price_id and m.investment_id in active]
     if not matches:
         return []
-    old = {p.id: p for p in data.all(Price) if (today - p.valid_on).days > max_age}
+    old = {p.id: p for p in data.all(Price) if is_older(p, today, max_age)}
     matches = [m for m in matches if m.price_id in old]
     if not matches:
         return []

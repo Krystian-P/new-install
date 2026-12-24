@@ -63,7 +63,7 @@ return changed(request, event, f"/inwestycje/{investment.id}/materialy")
 
 ## Wspólne reguły
 
-Zapas, wiek ceny i zakres prac licz funkcjami z `rules.py`: `quantity_with_waste`, `is_stale`, `Scope`. Własna wersja da inną sumę niż pozostałe ekrany. Klient w ofercie płaci za `position.quantity`, bez zapasu.
+Zapas, wiek ceny i zakres prac licz funkcjami z `rules.py`: `quantity_with_waste`, `is_stale`, `Scope`. Zapas i termin ważności ceny są nieobowiązkowe: bez nich zapas to zero, a żadna cena nie jest nieaktualna. Własna wersja da inną sumę niż pozostałe ekrany. Klient w ofercie płaci za `position.quantity`, bez zapasu.
 
 ## Panel boczny
 

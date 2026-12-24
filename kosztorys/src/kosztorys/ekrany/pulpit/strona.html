@@ -22,10 +22,12 @@
     {% if issue_count > issues|length %}<p><a href="/pulpit/sprawy">Pokaż wszystkie sprawy ({{ issue_count }})</a></p>{% endif %}
     {% else %}<p>Nic nie czeka na decyzję.</p>{% endif %}
   </section>
+  {% if price_age %}
   <section aria-labelledby="pulpit-ceny">
     <h2 id="pulpit-ceny">Nieaktualne ceny</h2>
     <div hx-get="/pulpit/ceny" hx-trigger="load"><p><a href="/pulpit/ceny">Sprawdź ceny</a></p></div>
   </section>
+  {% endif %}
 </div>
 
 <section aria-labelledby="inwestycje">

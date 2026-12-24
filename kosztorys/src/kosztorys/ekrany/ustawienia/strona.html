@@ -36,8 +36,9 @@
   <ul class="list">
     {% for rule, own in rules %}
     <li class="ustawienia-wiersz">
-      <div><b>{{ rule.name }}: {{ rule.value|liczba }} {{ rule.unit }}</b>
-        {% if not own %}{{ ui.badge("założenie programu", "warning") }}{% endif %}
+      {% set unset = not own and rule.id in known and known[rule.id].optional %}
+      <div><b>{{ rule.name }}: {% if unset %}nie ustawiono{% else %}{{ rule.value|liczba }} {{ rule.unit }}{% endif %}</b>
+        {% if not own and not unset %}{{ ui.badge("założenie programu", "warning") }}{% endif %}
         {% if rule.id in known %}<p class="note">{{ known[rule.id].help }}</p>{% endif %}</div>
       {{ edit("/ustawienia/zasady/" ~ rule.id, rule.name) }}
     </li>

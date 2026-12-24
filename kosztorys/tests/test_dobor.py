@@ -118,7 +118,9 @@ def test_loops_are_not_joined_in_floor():
 
 
 def test_price_is_newest_per_supplier_and_outdated_goes_last():
+    rule = Rule(id="waznosc-ceny", name="Ważność ceny", value=Decimal(90), unit="dni")
     w = work(
+        CompanySettings(rules=(rule,)),
         product(), price("stara", net="1", valid_on=date(2026, 1, 5)), price("nowa", net="5"),
         price("przyszla", net="2", valid_on=date(2027, 1, 5)),
         price("druga", net="3", supplier="Druga", valid_on=date(2025, 1, 5)),
@@ -129,11 +131,10 @@ def test_price_is_newest_per_supplier_and_outdated_goes_last():
 
 def test_price_validity_comes_from_company_rules():
     fresh, old = price("a", valid_on=date(2026, 9, 24)), price("b", valid_on=date(2026, 9, 23))
-    default = work()  # 90 dni
-    assert (default.outdated(fresh), default.outdated(old)) == (False, True)
-    rule = Rule(id="waznosc-ceny", name="Ważność ceny", value=Decimal(91), unit="dni")
-    longer = work(CompanySettings(rules=(rule,)))
-    assert not longer.outdated(old)
+    assert not work().outdated(old)  # Bez terminu żadna cena nie jest nieaktualna.
+    rule = Rule(id="waznosc-ceny", name="Ważność ceny", value=Decimal(90), unit="dni")
+    limited = work(CompanySettings(rules=(rule,)))
+    assert (limited.outdated(fresh), limited.outdated(old)) == (False, True)
 
 
 def test_approved_choice_is_suggested_in_next_investment():
