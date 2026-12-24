@@ -28,7 +28,7 @@ class Known:
     """Zasada, którą zna program, razem z wartością przyjmowaną bez ustawień."""
 
     rule: Rule
-    category: Category | None  # brak oznacza, że zasada dotyczy cen
+    category: Category | None  # brak oznacza przypomnienie o cenach, a nie zasadę
     help: str
 
 
@@ -45,10 +45,10 @@ KNOWN = {
                  value=Decimal(Assumptions.box_actuators), unit="szt."),
             Category.HEATING, "Z tego wynika liczba skrzynek połączeniowych.",
         ),
-        # Tę zasadę czytają po identyfikatorze pulpit i katalog.
+        # Czytają to po identyfikatorze pulpit, katalog i dobór, wyłącznie do oznaczania cen.
         Known(
             Rule(id="waznosc-ceny", name="Ważność ceny z hurtowni", value=Decimal(90), unit="dni"),
-            None, "Starszą cenę program oznacza jako nieaktualną.",
+            None, "Starsza cena dostaje tylko znacznik i trafia na pulpit. Niczego to nie blokuje.",
         ),
     )
 }
@@ -60,6 +60,11 @@ def rules(settings: CompanySettings) -> list[tuple[Rule, bool]]:
     return [
         (own.get(id, KNOWN[id].rule if id in KNOWN else None), id in own) for id in KNOWN | own
     ]
+
+
+def is_reminder(id: str) -> bool:
+    """Przypomnienie tylko coś oznacza. Nie wpływa na liczenie i niczego nie blokuje."""
+    return id in KNOWN and KNOWN[id].category is None
 
 
 def margin(settings: CompanySettings, category: Category) -> Decimal:

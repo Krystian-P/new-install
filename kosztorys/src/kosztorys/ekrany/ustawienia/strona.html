@@ -2,6 +2,18 @@
 {% import "ui.html" as ui %}
 {% block title %}Ustawienia firmy{% endblock %}
 {% macro edit(href, what) %}<a class="button secondary" href="{{ href }}" data-panel aria-label="Zmień: {{ what }}">Zmień</a>{% endmacro %}
+{% macro rule_list(items) %}
+  <ul class="list">
+    {% for rule, own in items %}
+    <li class="ustawienia-wiersz">
+      <div><b>{{ rule.name }}: {{ rule.value|liczba }} {{ rule.unit }}</b>
+        {% if not own %}{{ ui.badge("założenie programu", "warning") }}{% endif %}
+        {% if rule.id in known %}<p class="note">{{ known[rule.id].help }}</p>{% endif %}</div>
+      {{ edit("/ustawienia/zasady/" ~ rule.id, rule.name) }}
+    </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
 {% block body %}
 
 <section aria-labelledby="ustawienia-firma">
@@ -32,17 +44,13 @@
 </section>
 
 <section aria-labelledby="ustawienia-zasady">
-  <div class="ustawienia-naglowek"><h2 id="ustawienia-zasady">Zasady firmy</h2></div>
-  <ul class="list">
-    {% for rule, own in rules %}
-    <li class="ustawienia-wiersz">
-      <div><b>{{ rule.name }}: {{ rule.value|liczba }} {{ rule.unit }}</b>
-        {% if not own %}{{ ui.badge("założenie programu", "warning") }}{% endif %}
-        {% if rule.id in known %}<p class="note">{{ known[rule.id].help }}</p>{% endif %}</div>
-      {{ edit("/ustawienia/zasady/" ~ rule.id, rule.name) }}
-    </li>
-    {% endfor %}
-  </ul>
+  <div class="ustawienia-naglowek"><h2 id="ustawienia-zasady">Zasady montażu</h2></div>
+  {{ rule_list(rules) }}
+</section>
+
+<section aria-labelledby="ustawienia-przypomnienia">
+  <div class="ustawienia-naglowek"><h2 id="ustawienia-przypomnienia">Przypomnienia</h2></div>
+  {{ rule_list(reminders) }}
 </section>
 
 <section aria-labelledby="ustawienia-zakresy">

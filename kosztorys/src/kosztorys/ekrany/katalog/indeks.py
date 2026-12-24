@@ -127,13 +127,13 @@ class Index:
         return found
 
     def offers(self, product_id: str, today: date, days: int) -> list[Offer]:
-        """Obowiązująca cena każdego dostawcy, od najtańszej. Nieaktualne na końcu."""
+        """Obowiązująca cena każdego dostawcy, od najtańszej. Wiek ceny to tylko znacznik."""
         newest: dict[str, Price] = {}
         for price in self.prices.get(product_id, ()):
             if price.valid_on <= today:
                 newest.setdefault(price.supplier, price)
         offers = [Offer(p, (today - p.valid_on).days > days) for p in newest.values()]
-        return sorted(offers, key=lambda o: (o.stale, o.price.net))
+        return sorted(offers, key=lambda o: o.price.net)
 
     def discountable(self, supplier: str, today: date) -> list[Price]:
         """Ceny dostawcy, które obowiązują teraz albo dopiero zaczną."""

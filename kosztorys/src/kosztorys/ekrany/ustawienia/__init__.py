@@ -29,6 +29,7 @@ from kosztorys.ekrany.ustawienia.zasady import (
     concerns_percents,
     concerns_rates,
     concerns_rule,
+    is_reminder,
     margin,
     rules,
     version,
@@ -132,7 +133,8 @@ def show(request: Request, settings: Settings):
         request, "ustawienia/strona.html", settings=settings, company=COMPANY,
         rates=[(label, [r for r in settings.rates if r.kind is kind]) for kind, label in RATE_KINDS.items()],
         percents=[(c, margin(settings, c), c in settings.margins, settings.waste.get(c, 0)) for c in Category],
-        rules=rules(settings), known=KNOWN,
+        rules=[r for r in rules(settings) if not is_reminder(r[0].id)],
+        reminders=[r for r in rules(settings) if is_reminder(r[0].id)], known=KNOWN,
     )
 
 
@@ -349,9 +351,10 @@ def save_rule(request: Request, user: User, data: Data, settings: Settings, form
     if step != SAVE and value != old.value:
         return _preview(request, data, form, [(old.name, before, after)], concerns_rule(id, data))
     new = old.model_copy(update={"value": value})
-    what = f"Zmieniono zasadę „{old.name}” z {before} na {after}"
+    name = f"{'przypomnienie' if is_reminder(id) else 'zasadę'} „{old.name}”"
+    what = f"Zmieniono {name} z {before} na {after}"
     if value == old.value:
-        what = f"Potwierdzono zasadę „{old.name}”: {after}"
+        what = f"Potwierdzono {name}: {after}"
     return _store(
         request, user, data, settings, what,
         rules=_swap(settings.rules, new) if own else (*settings.rules, new),

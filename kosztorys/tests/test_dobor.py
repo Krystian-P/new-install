@@ -117,14 +117,15 @@ def test_loops_are_not_joined_in_floor():
     assert "nie mieści się" in work(*loops).purchase(product(package=Decimal(100)), [long]).note
 
 
-def test_price_is_newest_per_supplier_and_outdated_goes_last():
+def test_price_is_newest_per_supplier_and_age_does_not_matter():
     w = work(
         product(), price("stara", net="1", valid_on=date(2026, 1, 5)), price("nowa", net="5"),
         price("przyszla", net="2", valid_on=date(2027, 1, 5)),
         price("druga", net="3", supplier="Druga", valid_on=date(2025, 1, 5)),
         price("trzecia", net="8", supplier="Trzecia", discount=Decimal(50)),
     )
-    assert [p.id for p in w.prices(product())] == ["trzecia", "nowa", "druga"]
+    assert [p.id for p in w.prices(product())] == ["druga", "trzecia", "nowa"]
+    assert w.outdated(w.pick(product()).price)  # Stara, ale najtańsza cena jest podpowiadana.
 
 
 def test_price_validity_comes_from_company_rules():

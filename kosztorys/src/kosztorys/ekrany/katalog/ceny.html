@@ -18,7 +18,7 @@
 {% endif %}
 <h2 class="katalog-heading">Kiedy cena jest nieaktualna</h2>
 <form class="katalog-form" method="post" action="/katalog/ceny/termin" novalidate>
-  {{ ui.field("days", "Cena jest aktualna przez", days, unit="dni", error=errors.days, help="Starsze ceny dostają znacznik „cena nieaktualna”.", inputmode="numeric") }}
+  {{ ui.field("days", "Cena jest aktualna przez", days, unit="dni", error=errors.days, help="Starsze ceny dostają znacznik „cena nieaktualna”. Niczego to nie blokuje.", inputmode="numeric") }}
   {{ ui.button("Zapisz termin") }}
 </form>
 {% endblock %}
