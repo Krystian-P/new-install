@@ -326,7 +326,8 @@ def rule(request: Request, settings: Settings, id: str):
     if (found := _rule(settings, id)) is None:
         raise HTTPException(404)
     rule, own = found
-    values = {"value": number(rule.value), "wersja": version(*_rule_version(settings, id))}
+    unset = not own and id in KNOWN and KNOWN[id].optional
+    values = {"value": "" if unset else number(rule.value), "wersja": version(*_rule_version(settings, id))}
     return _rule_form(request, values, rule=rule, own=own)
 
 
@@ -336,6 +337,8 @@ def save_rule(request: Request, user: User, data: Data, settings: Settings, form
         raise NotFound("Ktoś inny już to usunął. Odśwież stronę.")
     _check(form, *_rule_version(settings, id))
     old, own = found
+    if id in KNOWN and KNOWN[id].optional and (not own or not form.get("value")):
+        return _save_optional(request, user, data, settings, form, old, own)
     errors = Errors()
     value = errors.number(
         "value", form.get("value", ""), 1_000_000, positive=True, whole=old.unit in ("szt.", "dni")
@@ -356,6 +359,27 @@ def save_rule(request: Request, user: User, data: Data, settings: Settings, form
         request, user, data, settings, what,
         rules=_swap(settings.rules, new) if own else (*settings.rules, new),
     )
+
+
+def _save_optional(request, user, data, settings, form, old, own: bool) -> Response:
+    """Zasada, której może nie być. Puste pole ją usuwa, a pierwsza wartość dodaje."""
+    errors, text = Errors(), form.get("value", "")
+    value = errors.number("value", text, 1_000_000, positive=True, whole=True) if text else None
+    step = form.get("krok", PREVIEW)
+    if errors or step == EDIT:
+        return _rule_form(request, form, errors, rule=old, own=own)
+    if value is None and not own:
+        return _rule_form(request, form, rule=old, own=own, unchanged=True)
+    before = f"{number(old.value)} {old.unit}" if own else "nie ustawiono"
+    after = "nie ustawiono" if value is None else f"{number(value)} {old.unit}"
+    if step != SAVE:
+        return _preview(request, data, form, [(old.name, before, after)], concerns_rule(old.id, data))
+    if value is None:
+        what, new = f"Usunięto zasadę „{old.name}”", _without(settings.rules, old)
+    else:
+        what = f"Ustawiono zasadę „{old.name}”: {after}"
+        new = (*settings.rules, old.model_copy(update={"value": value}))
+    return _store(request, user, data, settings, what, rules=new)
 
 
 # Typowe zakresy

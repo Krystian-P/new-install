@@ -19,6 +19,7 @@ from kosztorys.contracts import (
 )
 from kosztorys.heating_materials import Assumptions
 from kosztorys.repository import Repository
+from kosztorys.rules import PRICE_AGE_RULE
 
 CLOSED = {InvestmentStatus.WON, InvestmentStatus.LOST}
 
@@ -30,6 +31,7 @@ class Known:
     rule: Rule
     category: Category | None  # brak oznacza, że zasada dotyczy cen
     help: str
+    optional: bool = False  # bez niej program działa, a wartość w `rule` nic nie znaczy
 
 
 KNOWN = {
@@ -45,10 +47,11 @@ KNOWN = {
                  value=Decimal(Assumptions.box_actuators), unit="szt."),
             Category.HEATING, "Z tego wynika liczba skrzynek połączeniowych.",
         ),
-        # Tę zasadę czytają po identyfikatorze pulpit i katalog.
+        # Po identyfikatorze czyta ją `price_max_age`.
         Known(
-            Rule(id="waznosc-ceny", name="Ważność ceny z hurtowni", value=Decimal(90), unit="dni"),
-            None, "Starszą cenę program oznacza jako nieaktualną.",
+            Rule(id=PRICE_AGE_RULE, name="Ważność ceny z hurtowni", value=Decimal(0), unit="dni"),
+            None, "Nieobowiązkowe i niczego nie blokuje. Starsza cena ma znacznik i jest na końcu listy.",
+            optional=True,
         ),
     )
 }

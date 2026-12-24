@@ -238,7 +238,7 @@ def test_program_assumption_can_be_confirmed(base):
     r = send(base, "/ustawienia/zasady/petla-max")
     assert "Potwierdzono zasadę „Największa długość pętli”: 120 m" in r.text
     assert [(rule.id, rule.value) for rule in stored().rules] == [("petla-max", 120)]
-    assert base.get("/ustawienia").text.count("założenie programu") == 2
+    assert base.get("/ustawienia").text.count("założenie programu") == 1
 
 
 @needs_database
@@ -288,7 +288,9 @@ def test_focus_goes_to_first_wrong_field(sample):
 @needs_database
 def test_price_validity_can_be_set_before_it_is_stored(sample):
     url = "/ustawienia/zasady/waznosc-ceny"
-    assert fields(sample.get(url).text)["value"] == "90"
+    assert "nie ustawiono" in sample.get("/ustawienia").text
+    assert fields(sample.get(url).text)["value"] == ""
+    assert "Nic się nie zmieniło" in send(sample, url, value="").text
     assert send(sample, url, value="30,5").status_code == 422
     r = send(sample, url, value="30")
     # Tylko ta inwestycja ma pozycje z wybraną ceną, i są dwie.
@@ -296,3 +298,7 @@ def test_price_validity_can_be_set_before_it_is_stored(sample):
     confirm(sample, r)
     assert [(rule.id, rule.value, rule.unit) for rule in stored().rules][-1] == ("waznosc-ceny", 30, "dni")
     assert len(stored().rules) == 3
+    # Puste pole usuwa termin.
+    confirm(sample, send(sample, url, value=""))
+    assert [rule.id for rule in stored().rules] == ["petla-max", "silowniki-skrzynka"]
+    assert "Usunięto zasadę" in app.state.data.events()[0].what

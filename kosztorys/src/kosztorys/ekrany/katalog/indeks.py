@@ -17,6 +17,7 @@ from fastapi import Request
 
 from kosztorys.contracts import Category, Price, Product
 from kosztorys.repository import Repository
+from kosztorys.rules import is_older
 from kosztorys.sample import SampleRepository
 
 # Atrybuty produktu, po których można filtrować. Rodzaj zapisuje wczytywanie cenników.
@@ -126,13 +127,13 @@ class Index:
             found.sort(key=lambda p: p.code.lower() != code)
         return found
 
-    def offers(self, product_id: str, today: date, days: int) -> list[Offer]:
+    def offers(self, product_id: str, today: date, days: int | None) -> list[Offer]:
         """Obowiązująca cena każdego dostawcy, od najtańszej. Nieaktualne na końcu."""
         newest: dict[str, Price] = {}
         for price in self.prices.get(product_id, ()):
             if price.valid_on <= today:
                 newest.setdefault(price.supplier, price)
-        offers = [Offer(p, (today - p.valid_on).days > days) for p in newest.values()]
+        offers = [Offer(p, is_older(p, today, days)) for p in newest.values()]
         return sorted(offers, key=lambda o: (o.stale, o.price.net))
 
     def discountable(self, supplier: str, today: date) -> list[Price]:

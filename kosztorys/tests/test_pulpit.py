@@ -89,7 +89,7 @@ def test_new_company_sees_first_step_only(web):
     assert "Nie ma jeszcze żadnej inwestycji" in html and 'href="/pulpit/nowa"' in html
     assert "Szukaj" not in html and "Nieaktualne ceny" not in html
     assert "Nic nie czeka" in web.get("/pulpit/sprawy").text
-    assert "Ceny są aktualne" in web.get("/pulpit/ceny").text
+    assert "nie sprawdza wieku cen" in web.get("/pulpit/ceny").text
     assert "Nie ma jeszcze czego skopiować" in web.get("/pulpit/kopia").text
 
 
@@ -147,7 +147,9 @@ def test_issue_opens_directly(web):
 @needs_database
 def test_stale_price_opens_position(web):
     home = new("Dom")
+    rule = Rule(id="waznosc-ceny", name="Ważność ceny", value=Decimal(90), unit="dni")
     save(
+        CompanySettings(rules=(rule,)),
         Product(id="rura-a", name="Rura próbna", category=Category.HEATING, unit="m"),
         price("stara", 5000), position(home.id),
         Match(id="rura", investment_id=home.id, product_id="rura-a", price_id="stara"),
@@ -177,15 +179,18 @@ def test_stale_prices_only_where_they_matter():
     assert found.price.id == "stara"
     assert [(p.investment.id, len(p.positions)) for p in found.places] == [(2, 1), (1, 2)]
     assert stale_prices(SampleRepository(items), TODAY, 91) == []
+    assert stale_prices(SampleRepository(items), TODAY, None) == []
 
 
 @needs_database
 def test_company_decides_when_price_is_stale(web):
     new()
-    assert "starsza niż 90 dni" in web.get("/pulpit/ceny").text
+    assert "nie sprawdza wieku cen" in web.get("/pulpit/ceny").text
+    assert "Nieaktualne ceny" not in web.get("/").text
     rule = Rule(id="waznosc-ceny", name="Ważność ceny", value=Decimal(30), unit="dni")
     save(CompanySettings(rules=(rule,)))
     assert "starsza niż 30 dni" in web.get("/pulpit/ceny").text
+    assert "Nieaktualne ceny" in web.get("/").text
 
 
 def test_search_and_order():
