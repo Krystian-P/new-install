@@ -1,0 +1,5 @@
+{% import "ui.html" as ui %}
+<form method="post" action="{{ base }}/skala/{{ document.id }}" hx-post="{{ base }}/skala/{{ document.id }}" hx-disabled-elt="find button">
+  {{ ui.field("skala", "Skala rysunku 1:", document.scale or "", id="skala-" ~ (skala_id or "opis"), inputmode="numeric", autocomplete="off", required=true, help="Jest w tabelce rysunku, na przykład 1:50.") }}
+  <div class="row">{{ ui.button("Zapisz skalę", "secondary") }}</div>
+</form>

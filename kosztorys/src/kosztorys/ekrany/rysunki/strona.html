@@ -1,0 +1,89 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Rysunki{% endblock %}
+{% block body %}
+{% set here = base ~ "?dokument=" ~ document.id ~ "&strona=" %}
+<div class="rysunki" data-rysunki="{{ settings|tojson|forceescape }}">
+<nav class="rysunki-rzuty" aria-label="Rysunki inwestycji">
+  {% for d, label in plans %}<a class="button {{ "primary" if d.id == document.id else "secondary" }}" href="{{ address(d) }}"{% if d.id == document.id %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+  {% if others %}
+  <details class="rysunki-inne">
+    <summary class="button {{ "secondary" if document.floor else "primary" }}">{{ "Inne dokumenty" if document.floor else document.name }}</summary>
+    <ul class="list">{% for d in others %}<li><a href="{{ address(d) }}"{% if d.id == document.id %} aria-current="page"{% endif %}>{{ d.name }}</a></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% if document.pages != 1 %}
+  <span class="rysunki-strony">
+    {% if number > 1 %}<a class="button secondary" href="{{ here }}{{ number - 1 }}">Poprzednia</a>{% endif %}
+    <span>Strona {{ number }}<span data-stron>{% if document.pages %} z {{ document.pages }}{% endif %}</span></span>
+    {% if not document.pages or number < document.pages %}<a class="button secondary" data-nastepna href="{{ here }}{{ number + 1 }}">Następna</a>{% endif %}
+  </span>
+  {% endif %}
+</nav>
+<div class="rysunki-uklad">
+  <section class="rysunki-lewa" aria-label="Rysunek">
+    <div class="rysunki-narzedzia" role="group" aria-label="Narzędzia">
+      <button class="button secondary" type="button" data-narzedzie="wskaz" aria-pressed="true">Wskaż</button>
+      <button class="button secondary" type="button" data-narzedzie="mierz" aria-pressed="false">Zmierz</button>
+      <button class="button secondary" type="button" data-narzedzie="rysuj" aria-pressed="false">Dorysuj</button>
+      <button class="button secondary" type="button" data-narzedzie="notatka" aria-pressed="false">Notatka</button>
+    </div>
+    <div class="rysunki-pole">
+      <canvas tabindex="0" role="application" aria-label="Rysunek: {{ document.name }}, strona {{ number }}" aria-describedby="rysunki-klawisze"></canvas>
+      <div class="rysunki-powiekszenie">
+        <button class="button secondary" type="button" data-powieksz="1.5" aria-label="Przybliż">+</button>
+        <button class="button secondary" type="button" data-powieksz="0.6667" aria-label="Oddal">−</button>
+        <button class="button secondary" type="button" data-calosc>Całość</button>
+      </div>
+      <p class="rysunki-stan" role="status" hidden></p>
+    </div>
+    <p class="note" id="rysunki-klawisze">Z klawiatury: strzałki przesuwają, + i − powiększają, 0 pokazuje całość, Enter wskazuje miejsce pod krzyżykiem, Esc zamyka.</p>
+  </section>
+  <aside class="rysunki-bok" aria-label="Opis i warstwy">
+    <div id="rysunki-szczegoly" aria-live="polite">{% include "rysunki/szczegoly.html" %}</div>
+    <details class="rysunki-poprawka" data-warstwy open><summary>Warstwy</summary><div data-lista-warstw></div></details>
+    <details class="rysunki-poprawka" data-elementy><summary>Lista elementów</summary>
+      {{ ui.field("szukaj", "Szukaj po nazwie lub pomieszczeniu", id="rysunki-szukaj", type="search", autocomplete="off") }}
+      <ul class="rysunki-lista" data-lista-elementow></ul>
+    </details>
+  </aside>
+</div>
+{# Zapis gdziekolwiek na stronie pobiera od nowa to, co jest na rysunku. #}
+<div hidden data-dane hx-get="{{ base }}/dane?dokument={{ document.id }}&strona={{ number }}" hx-trigger="load, zmiana from:body" hx-swap="none"></div>
+
+{% macro points() %}
+<input type="hidden" name="dokument" value="{{ document.id }}"><input type="hidden" name="strona" value="{{ number }}"><input type="hidden" name="punkty" value="">
+{% endmacro %}
+<template data-panel-narzedzia="mierz">
+  <h3>Pomiar</h3>
+  <p>Klikaj kolejne punkty na rysunku.</p>
+  <p class="rysunki-wynik" data-wynik>Wskaż pierwszy punkt.</p>
+  <div class="row">{{ ui.button("Cofnij punkt", "secondary", "button", attrs={"data-cofnij-punkt": true}) }}{{ ui.button("Zakończ", "secondary", "button", attrs={"data-zakoncz": true}) }}</div>
+  <div data-bez-skali hidden>{{ ui.message("Nie znam skali tego rysunku, więc nie podam metrów.", "warning") }}{% with skala_id="pomiar" %}{% include "rysunki/skala.html" %}{% endwith %}</div>
+</template>
+<template data-panel-narzedzia="rysuj">
+  <h3>Dorysuj brakujący element</h3>
+  <form method="post" action="{{ base }}/elementy" hx-post="{{ base }}/elementy" hx-target="#rysunki-szczegoly" hx-disabled-elt="find button.primary">
+    {{ points() }}
+    {% set choices = [] %}{% for k in kinds %}{% set _ = choices.append((k, k|capitalize)) %}{% endfor %}
+    {{ ui.select("rodzaj", "Co rysujesz", choices) }}
+    <div data-kategoria>{{ ui.select("kategoria", "Instalacja", categories) }}</div>
+    {{ ui.field("nazwa", "Nazwa", maxlength=2000, autocomplete="off", help="Może zostać pusta.") }}
+    <p data-podpowiedz></p>
+    <p class="rysunki-wynik" data-wynik></p>
+    <div class="row">{{ ui.button("Zapisz") }}{{ ui.button("Cofnij punkt", "secondary", "button", attrs={"data-cofnij-punkt": true}) }}{{ ui.button("Zrezygnuj", "secondary", "button", attrs={"data-zakoncz": true}) }}</div>
+  </form>
+  <div data-bez-skali hidden>{{ ui.message("Nie znam skali tego rysunku. Element zapisze się bez wymiarów.", "warning") }}{% with skala_id="rysowanie" %}{% include "rysunki/skala.html" %}{% endwith %}</div>
+</template>
+<template data-panel-narzedzia="notatka">
+  <h3>Nowa notatka</h3>
+  <form method="post" action="{{ base }}/elementy" hx-post="{{ base }}/elementy" hx-target="#rysunki-szczegoly" hx-disabled-elt="find button.primary">
+    {{ points() }}<input type="hidden" name="rodzaj" value="notatka">
+    <p data-wynik>Kliknij miejsce na rysunku.</p>
+    {{ ui.textarea("nazwa", "Treść", required=true, maxlength=2000) }}
+    <div class="row">{{ ui.button("Zapisz") }}{{ ui.button("Zrezygnuj", "secondary", "button", attrs={"data-zakoncz": true}) }}</div>
+  </form>
+</template>
+<script type="application/json" data-nazwy-warstw>{{ layers|tojson }}</script>
+</div>
+{% endblock %}

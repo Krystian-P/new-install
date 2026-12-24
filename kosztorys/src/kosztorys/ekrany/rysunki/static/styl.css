@@ -1,0 +1,58 @@
+/* Kartka jest biała w obu motywach, więc kolory instalacji są stałe. */
+.rysunki {
+  --rysunki-woda-zimna: #0b6fc2; --rysunki-ciepla-woda: #d0312d; --rysunki-kanalizacja: #7a4b1e;
+  --rysunki-ogrzewanie: #cf5c00; --rysunki-wentylacja: #1c8a4c; --rysunki-kanalizacja-zewnetrzna: #6b6b12;
+  --rysunki-deszczowka: #0b7f88; --rysunki-pompa-ciepla: #8a3fc0; --rysunki-pomieszczenia: #55616e;
+  --rysunki-pozostale: #1a2430; --rysunki-notatki: #b5197d; --rysunki-sprawy: #8a5a00; --rysunki-usuniete: #8b939b;
+  --rysunki-zaznaczenie: #1f4e78;
+}
+main:has(> .rysunki) { max-width: none; }
+.rysunki h4 { margin: 1.25rem 0 .25rem; font-size: 1rem; }
+.rysunki-rzuty, .rysunki-narzedzia, .rysunki-strony { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.rysunki-rzuty { margin: .75rem 0; }
+.rysunki-strony { margin-left: auto; }
+.rysunki-inne { position: relative; }
+.rysunki-inne summary { list-style: none; }
+.rysunki-inne summary::-webkit-details-marker { display: none; }
+.rysunki-inne summary::after { content: "▾"; margin-left: .5rem; }
+.rysunki-inne .list { position: absolute; z-index: 3; margin: .25rem 0 0; min-width: 18rem; max-width: 80vw; max-height: 60vh; overflow: auto; box-shadow: var(--shadow); }
+.rysunki-uklad { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: 1.25rem; align-items: start; }
+.rysunki-narzedzia { margin-bottom: .5rem; }
+.rysunki-narzedzia [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.rysunki-pole { position: relative; height: max(26rem, calc(100dvh - 21rem)); border: 1px solid var(--line); border-radius: var(--radius); background: var(--line); overflow: hidden; }
+.rysunki-pole canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.rysunki-pole canvas:focus-visible { outline-offset: -3px; }
+.rysunki-pole canvas[data-tryb="punkty"] { cursor: crosshair; }
+.rysunki-pole canvas[data-przesuwa] { cursor: grabbing; }
+.rysunki-powiekszenie { position: absolute; right: .6rem; top: .6rem; display: grid; gap: .4rem; justify-items: end; }
+.rysunki-powiekszenie .button { min-width: var(--touch); padding-inline: .7rem; }
+.rysunki-stan { position: absolute; left: .6rem; bottom: .6rem; margin: 0; max-width: calc(100% - 1.2rem); padding: .3rem .8rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); font-size: 1rem; pointer-events: none; }
+.rysunki-bok { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; }
+.rysunki-bok h3 { margin-top: 0; scroll-margin-bottom: 15rem; }
+.rysunki-bok h3:focus { outline: 0; }
+.rysunki-naglowek { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.rysunki-notatka { white-space: pre-wrap; }
+.rysunki-wymiary { display: grid; grid-template-columns: auto auto; justify-content: start; gap: .2rem 1.25rem; margin: .75rem 0; }
+.rysunki-wymiary dt { color: var(--muted); }
+.rysunki-wymiary dd { margin: 0; font-weight: 600; }
+.rysunki-lista { list-style: none; margin: .25rem 0; padding: 0; }
+.rysunki-lista li { padding: .3rem 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; }
+.rysunki-lista a { display: inline-flex; align-items: center; min-height: 2rem; }
+[data-lista-elementow] { max-height: 22rem; overflow: auto; }
+.rysunki-poprawka { border-top: 1px solid var(--line); margin-top: 1rem; }
+.rysunki-poprawka summary { display: list-item; min-height: var(--touch); padding: .6rem 0; font-weight: 600; cursor: pointer; }
+.rysunki-kolor { width: 1.4rem; height: .35rem; border-radius: 1rem; flex: none; outline: 2px solid #fff; }
+.rysunki-ile { margin-left: auto; color: var(--muted); }
+.rysunki-wynik { font-size: 1.25rem; font-weight: 600; }
+
+@media (max-width: 60rem) {
+  .rysunki-uklad { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .rysunki-pole { height: 56dvh; min-height: 18rem; }
+}
+@media (max-width: 45rem) {
+  .rysunki-narzedzia { flex-wrap: nowrap; }
+  .rysunki-narzedzia .button { flex: 1 1 auto; padding-inline: .3rem; font-size: 1rem; }
+  .rysunki-strony { margin-left: 0; }
+  .rysunki-inne .list { left: 0; }
+}
+@media (hover: none) { #rysunki-klawisze { display: none; } }
