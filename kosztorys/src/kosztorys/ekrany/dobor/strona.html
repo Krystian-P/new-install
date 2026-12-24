@@ -1,0 +1,71 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "dobor/wspolne.html" as d %}
+{% block title %}Producenci i koszt{% endblock %}
+{% block body %}
+<div id="dobor">
+{{ d.refresh(here) }}
+{% if not category %}
+{{ ui.empty("Nie ma jeszcze materiałów", "Gdy w inwestycji pojawią się materiały, porównasz tu koszt dwóch systemów.") }}
+{% else %}
+{% set url = "/inwestycje/%s/dobor"|format(investment.id) %}
+{% set options = [("", "Obecny dobór")] %}
+{% for producer in producers %}{% set _ = options.append((producer, producer)) %}{% endfor %}
+{% set kinds = [] %}
+{% for c in categories %}{% set _ = kinds.append((c.value, c.label)) %}{% endfor %}
+<form method="get" action="{{ url }}" hx-get="{{ url }}" {{ d.swap() }}>
+  {{ ui.select("kategoria", "Kategoria", kinds, category.value, id="dobor-kategoria") }}
+  <div class="row">
+    {{ ui.select("a", "Pierwszy system", options, a, id="dobor-a") }}
+    {{ ui.select("b", "Drugi system", options, b, id="dobor-b") }}
+  </div>
+  {{ ui.button("Porównaj", id="dobor-porownaj") }}
+</form>
+
+{% if not producers %}
+{{ ui.message("W katalogu nie ma jeszcze produktów pasujących do tej kategorii.") }}
+{% endif %}
+
+<section aria-labelledby="dobor-wynik">
+<h3 id="dobor-wynik" tabindex="-1">{{ category.label }}: koszt netto</h3>
+{% if common %}
+<dl class="facts">
+  {% for name in names %}<div><dt>{{ name }}</dt><dd class="dobor-suma">{{ totals[loop.index0]|kwota }}</dd></div>{% endfor %}
+</dl>
+{% set difference = totals[1] - totals[0] %}
+{% if names[0] != names[1] %}
+<p>{% if difference %}Taniej wychodzi <b>{{ names[0] if difference > 0 else names[1] }}</b>, o {{ difference|abs|kwota }}.{% else %}Koszt jest taki sam.{% endif %}</p>
+{% endif %}
+{% if common < rows|length %}{{ ui.message("Suma obejmuje %s z %s materiałów. Pozostałe nie mają ceny w obu kolumnach."|format(common, rows|length), "warning") }}{% endif %}
+{% else %}<p>Nie ma jeszcze materiału, który ma cenę w obu kolumnach, więc nie da się porównać sumy.</p>{% endif %}
+</section>
+
+{% for producer, number, missing in changes %}
+<form class="dobor-zmiana" method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none">
+  <input type="hidden" name="kategoria" value="{{ category.value }}">
+  <input type="hidden" name="producent" value="{{ producer }}">
+  {% if number %}
+  {{ ui.button("Zmień na: " ~ producer, "secondary", id="dobor-zmien-" ~ loop.index) }}
+  <p class="note">Obejmie: {{ number }}.{% if missing %} Bez pasującego produktu: {{ count(missing) }}, tam nic się nie zmieni.{% endif %}</p>
+  {% else %}<p>{{ producer }} jest już wybrany wszędzie, gdzie ma pasujący produkt.</p>{% endif %}
+</form>
+{% endfor %}
+
+<h3>Materiały</h3>
+<ul class="dobor-karty">
+  {% for group, sides in rows %}
+  <li class="dobor-karta">
+    <p class="dobor-nazwa"><a href="{{ url }}/{{ group[0].id }}" data-panel><b>{{ group[0].name }}</b></a>{% if group|length > 1 %} <span class="muted">{{ count(group|length) }}</span>{% endif %}</p>
+    <dl class="dobor-dwa">
+      {% for side in sides %}
+      <div><dt>{{ names[loop.index0] }}</dt>
+        <dd>{% for product in side.products %}{{ product.name }}<br>{% endfor %}
+        {% if side.note %}<span class="muted">{{ side.note }}</span>{% else %}<b>{{ side.cost|kwota }}</b>{% endif %}</dd></div>
+      {% endfor %}
+    </dl>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+</div>
+{% endblock %}
