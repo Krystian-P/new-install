@@ -1,5 +1,6 @@
 .oferta-wybrana { font-weight: 700; }
 .oferta-pole { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.oferta-pole select { min-height: var(--touch); padding: .3rem; background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius); }
 .oferta-pole input { width: 6.2rem; min-height: var(--touch); padding: .3rem .5rem; text-align: right; background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius); }
 .oferta-pole input:user-invalid { border: 2px solid var(--bad); }
 .oferta-kupno { white-space: nowrap; }

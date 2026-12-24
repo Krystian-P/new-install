@@ -97,6 +97,10 @@ class Row:
         return f"{self.line.price:.2f}".replace(".", ",")
 
     @property
+    def vat_text(self) -> str:
+        return f"{self.line.vat.normalize():f}"
+
+    @property
     def removable(self) -> bool:
         return (self.line.position_id or "").startswith(OWN)
 
@@ -124,6 +128,10 @@ class View:
     @property
     def totals(self) -> wycena.Totals:
         return wycena.totals(self.offer.lines)
+
+    @property
+    def reduced_vat(self) -> bool:
+        return any(line.vat == 8 for line in self.offer.lines)
 
     @property
     def profit(self) -> Decimal | None:
@@ -404,16 +412,20 @@ def set_prices(desk: OneDesk, offer_id: str, fields: Fields):
     for n, row in enumerate(view.rows):
         price = str(fields.get(f"cena-{n}", row.price_text)).strip()
         margin = str(fields.get(f"narzut-{n}", row.margin_text)).strip()
+        vat = str(fields.get(f"vat-{n}", row.vat_text))
+        if vat != row.vat_text and vat not in VAT_RATES:
+            raise Conflict("Wybierz stawkę VAT z listy.")
         value = row.line.price
         if price != row.price_text:
             value = _number(price, f"Cena, {row.line.name}")
         elif margin != row.margin_text and row.cost is not None:
             value = wycena.sale_price(row.cost, _margin(margin))
-        count += value != row.line.price
-        lines.append(row.line.model_copy(update={"price": value}))
+        line = row.line.model_copy(update={"price": value, "vat": Decimal(vat)})
+        count += line != row.line
+        lines.append(line)
     if not count:
         return RedirectResponse(desk.url(offer_id), 303)
-    return desk.save(view, f"zmieniono ceny, pozycji: {count}", lines=tuple(lines))
+    return desk.save(view, f"zmieniono ceny lub VAT, pozycji: {count}", lines=tuple(lines))
 
 
 @router.post(BASE + "/{offer_id}/robocizna")
@@ -437,12 +449,12 @@ def add_labour(
     if not desk.scope.includes(position):
         raise Conflict("Te prace wykonuje ktoś inny. Zmień najpierw zakres prac.")
     added = wycena.rebuild(
-        [position], desk.scope, {}, {position.id: chosen.price}, desk.margins(view.offer), view.draft
+        [*desk.positions, position], desk.scope, desk.settings, {position.id: chosen.price}, desk.margins(view.offer), view.draft
     )
     line = next(line for line in added.lines if line.position_id == position.id)
     return desk.save(
         view, f"dodano {position.name}", Save(position),
-        purchases=view.draft.purchases | added.purchases, lines=(*view.offer.lines, line),
+        purchases=view.draft.purchases | {position.id: added.purchases[position.id]}, lines=(*view.offer.lines, line),
     )
 
 

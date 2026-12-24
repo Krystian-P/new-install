@@ -7,6 +7,7 @@
 {% set number_pattern = "\\s*[0-9][0-9\\s]*([.,][0-9]{1,2})?\\s*" %}
 {% set margin_pattern = "\\s*-?[0-9]+([.,][0-9]{1,2})?\\s*" %}
 {% set hint = "Liczba, najwyżej dwa miejsca po przecinku" %}
+{% set vat_rule = "8% przysługuje za roboty w budynku mieszkalnym: w domu do 300 m² albo mieszkaniu do 150 m² powierzchni użytkowej. Powyżej limitu 8% dotyczy tylko części ceny. W innych budynkach i poza budynkiem jest 23%." %}
 {% block body %}
 {% if not view %}
 {% call ui.empty("Nie ma jeszcze żadnej oferty", "Program weźmie pozycje w zakresie prac, ceny z doboru i narzuty z ustawień.") %}
@@ -65,6 +66,7 @@
   {{ ui.field("margin", "Narzut", unit="%", inputmode="decimal", autocomplete="off", required=true, pattern=margin_pattern, title=hint) }}
   {{ ui.button("Ustaw narzut", "secondary") }}
 </form>
+<p class="muted">{{ vat_rule }} Program daje 23% na kanalizację na zewnątrz, deszczówkę i odwierty. Odwierty bywają rozliczane po 8%, więc zapytaj o nie księgową. Stawkę jednej pozycji zmienisz w tabeli.</p>
 <form class="row" method="post" action="{{ here }}/vat">
   {{ ui.select("target", "VAT na", targets, id="vat-cel") }}
   {{ ui.select("vat", "Stawka VAT w procentach", vat_rates) }}
@@ -93,15 +95,16 @@
 {% set margin %}{% if row.cost is none or not row.margin_text %}–{% elif view.editable %}{{ input("narzut-" ~ loop.index0, "Narzut: " ~ line.name, row.margin_text, "%", margin_pattern, hint) }}{% else %}{{ row.margin_text }}%{% endif %}{% endset %}
 {% set price %}{% if view.editable %}{{ input("cena-" ~ loop.index0, "Cena sprzedaży: " ~ line.name, row.price_text, "zł", number_pattern, hint) }}{% else %}{{ line.price|kwota }}{% endif %}{% endset %}
 {% set cost %}{{ row.cost|kwota }}{% if row.cost is not none and row.purchase.quantity != line.quantity %}<br><span class="muted oferta-kupno">kupno {{ row.purchase.quantity|liczba }} {{ line.unit }}</span>{% endif %}{% endset %}
-{% set _ = rows.append([name, line.quantity|liczba(3) ~ " " ~ line.unit, cost, margin, price, line.vat|liczba ~ "%", row.net|kwota, row.profit|kwota]) %}
+{% set vat %}{% if view.editable %}<span class="oferta-pole"><select name="vat-{{ loop.index0 }}" aria-label="VAT: {{ line.name }}">{% for rate in ([] if row.vat_text in vat_rates else [row.vat_text]) + vat_rates|list %}<option value="{{ rate }}"{% if rate == row.vat_text %} selected{% endif %}>{{ rate|replace(".", ",") }}%</option>{% endfor %}</select></span>{% else %}{{ line.vat|liczba }}%{% endif %}{% endset %}
+{% set _ = rows.append([name, line.quantity|liczba(3) ~ " " ~ line.unit, cost, margin, price, vat, row.net|kwota, row.profit|kwota]) %}
 {% endfor %}
 {% set columns = ["Nazwa", ("Ilość", "number"), ("Cena zakupu", "number"), ("Narzut", "number"), ("Cena sprzedaży", "number"), ("VAT", "number"), ("Wartość netto", "number"), ("Zysk", "number")] %}
 {% if view.editable %}
 <form method="post" action="{{ here }}/robocizna/usun" id="oferta-usun"></form>
 <form method="post" action="{{ here }}/ceny" data-oferta-ceny>
   <input type="hidden" name="stan" value="{{ view.fingerprint }}">
-  {{ ui.table("Zmień narzut albo cenę i zapisz", columns, rows) }}
-  <div class="oferta-zapis">{{ ui.button("Zapisz ceny") }}</div>
+  {{ ui.table("Zmień narzut, cenę albo VAT i zapisz", columns, rows) }}
+  <div class="oferta-zapis">{{ ui.button("Zapisz tabelę") }}</div>
 </form>
 {% else %}{{ ui.table("Pozycje oferty", columns, rows) }}{% endif %}
 {% else %}{{ ui.empty("Oferta nie ma pozycji", "Dodaj materiały w zakładce Materiały albo robociznę powyżej.") }}{% endif %}
@@ -123,6 +126,7 @@
 <p>Po wydaniu oferty nie da się zmienić ani cofnąć. Poprawka utworzy kolejną wersję.</p>
 <form method="post" action="{{ here }}/wydaj">
   <input type="hidden" name="stan" value="{{ view.fingerprint }}">
+  {% if view.reduced_vat %}<p>Sprawdź VAT. {{ vat_rule }}</p>{% endif %}
   {% if problems %}
   <p>Sprawdź przed wydaniem:</p>
   <ul>{% for text in problems %}<li>{{ text }}</li>{% endfor %}</ul>
