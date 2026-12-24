@@ -1,0 +1,36 @@
+{% import "ui.html" as ui %}
+
+{% macro price(price, unit) -%}
+<span class="katalog-price"><b>{{ price.net|kwota }}</b> <span class="muted">/ {{ unit }}</span></span>
+{%- endmacro %}
+
+{# Data ceny. Nieaktualna ma znacznik, a nie tylko kolor. #}
+{% macro dated(offer) -%}
+{{ offer.price.valid_on|dzien }}{% if offer.stale %} {{ ui.badge("cena nieaktualna", "warning") }}{% endif %}
+{%- endmacro %}
+
+{% macro features(product, skip, kind_label) -%}
+{% for name, value in product.attributes.items() if name != skip %}{{ name }}: {{ kind_label(value) if name == "rodzaj" else value }}{% if not loop.last %}, {% endif %}{% else %}–{% endfor %}
+{%- endmacro %}
+
+{# Zakres rabatów, na przykład „0–25%”. #}
+{% macro discounts(span) -%}
+{% if span[0] == span[1] %}{{ span[0]|liczba }}%{% else %}{{ span[0]|liczba }}–{{ span[1]|liczba }}%{% endif %}
+{%- endmacro %}
+
+{% macro favourite(kind, name, on, product="") -%}
+<form method="post" action="/katalog/ulubione">
+  <input type="hidden" name="rodzaj" value="{{ kind }}"><input type="hidden" name="nazwa" value="{{ name }}">
+  <input type="hidden" name="tak" value="{{ "" if on else "1" }}">{% if product %}<input type="hidden" name="produkt" value="{{ product }}">{% endif %}
+  <button class="button secondary" aria-pressed="{{ "true" if on else "false" }}" aria-label="Ulubiony {{ kind }}: {{ name }}"><span aria-hidden="true">{{ "★" if on else "☆" }}</span>&nbsp;{{ name }}</button>
+</form>
+{%- endmacro %}
+
+{# Formularz działa w panelu i jako cała strona. #}
+{% macro form_target(layout, action) -%}
+class="katalog-form" method="post" action="{{ action }}"{% if layout == "panel.html" %} hx-post="{{ action }}" hx-target="#panel-tresc" hx-disabled-elt="find button"{% endif %} novalidate
+{%- endmacro %}
+
+{% macro names(id, options) -%}
+<datalist id="{{ id }}">{% for option in options %}<option value="{{ option }}"></option>{% endfor %}</datalist>
+{%- endmacro %}

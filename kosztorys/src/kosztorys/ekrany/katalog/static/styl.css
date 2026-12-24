@@ -1,0 +1,18 @@
+.katalog-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.katalog-categories { display: grid; margin-top: 2.6rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.katalog-categories a { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: var(--touch); padding: .3rem .9rem; color: var(--text); text-decoration: none; }
+.katalog-categories a:hover, .katalog-categories [aria-current] { background: var(--accent-soft); }
+.katalog-categories [aria-current] { color: var(--accent); font-weight: 600; }
+.katalog-price, .katalog-categories .muted, .katalog-form .unit { white-space: nowrap; }
+.katalog-older summary { display: list-item; min-height: var(--touch); padding: .6rem 0; cursor: pointer; font-weight: 600; }
+.katalog-origins { margin: 1rem 0; padding: .25rem 1rem .75rem; border: 1px solid var(--control); border-radius: var(--radius); }
+.katalog-origins legend { font-weight: 600; padding: 0 .3rem; }
+.katalog-layout .table { overflow-wrap: break-word; }
+.katalog-heading { margin-top: 2rem; }
+
+@media (max-width: 62rem) {
+  .katalog-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .katalog-categories { display: flex; margin-top: 0; overflow-x: auto; scrollbar-width: thin; }
+  .katalog-categories a { flex: none; }
+  .katalog-categories a:focus-visible { outline-offset: -3px; }
+}
