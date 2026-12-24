@@ -1,0 +1,13 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Dane inwestycji{% endblock %}
+{% block body %}
+<form method="post" action="{{ address(investment) }}/dane">
+  {{ ui.field("name", "Nazwa", values.name, error=errors.name, required=true, maxlength=200) }}
+  {{ ui.select("status", "Stan", statuses, values.status, error=errors.status) }}
+  {{ ui.field("address", "Adres budowy", values.address, maxlength=200) }}
+  {{ ui.field("offer_due", "Oferta do", values.offer_due, type="date", error=errors.offer_due) }}
+  {{ ui.field("starts_on", "Początek prac", values.starts_on, type="date", error=errors.starts_on) }}
+  {{ ui.button("Zapisz") }}
+</form>
+{% endblock %}

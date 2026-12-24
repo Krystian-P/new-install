@@ -16,8 +16,10 @@ from kosztorys.contracts import (
     CompanySettings,
     Investment,
     Match,
+    Performer,
     Position,
     PositionKind,
+    ScopeEntry,
     Source,
     SourceKind,
 )
@@ -213,3 +215,18 @@ def test_row_shows_panels_of_other_screens(settings, folder, monkeypatch):  # no
     with TestClient(create_app(), base_url="https://testserver") as c:
         c.post("/logowanie", data=LOGIN)
         assert 'href="/inwestycje/1/proba/ogrzewanie.rura.02" data-panel' in c.get(URL).text
+
+
+@needs_database
+def test_new_position_follows_scope(sample):  # noqa: F811
+    data = app.state.data
+    entry = ScopeEntry(
+        id="wentylacja", investment_id=3, category=Category.VENTILATION, part="Całość",
+        performer=Performer.OTHERS,
+    )
+    data.change(Who(1, "szef"), "x", Save(entry))
+    for category in ("wentylacja", "ogrzewanie"):
+        sample.post("/inwestycje/3/materialy/dodaj", data={
+            "nazwa": category, "jednostka": "m", "kategoria": category, "rodzaj": "materiał", "ilosc": "1",
+        })
+    assert {p.name: p.in_scope for p in data.all(Position, 3)} == {"wentylacja": False, "ogrzewanie": True}

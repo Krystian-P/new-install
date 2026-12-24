@@ -34,6 +34,7 @@ from kosztorys.ekrany.oferta.dokument import client_document, pdf
 from kosztorys.ekrany.oferta.magazyn import Detail, Issued, Party
 from kosztorys.ekrany.oferta.wycena import Purchase
 from kosztorys.repository import Conflict, Save, Update, Who
+from kosztorys.rules import Scope
 from kosztorys.sample_data import sample_items
 from kosztorys.web import app
 
@@ -140,26 +141,27 @@ def position(id="p", **more):
     } | more)
 
 
-ALL = wycena.Scope((), ())  # nic nie robi ktoś inny
+ALL = Scope(())  # nic nie robi ktoś inny
+NO_WASTE = CompanySettings()
 
 
 def test_rebuild_keeps_own_margin_and_follows_purchase_price():
     margins = {Category.HEATING: D(20)}
-    first = wycena.rebuild([position("a"), position("b"), position("c")], ALL, {}, {"a": D(3), "b": D(3)}, margins)
+    first = wycena.rebuild([position("a"), position("b"), position("c")], ALL, NO_WASTE, {"a": D(3), "b": D(3)}, margins)
     assert [x.price for x in first.lines] == [D("3.60"), D("3.60"), 0]
     own = first.lines[1].model_copy(update={"price": D("4.50"), "vat": D(23)})
     old = wycena.Draft((first.lines[0], own, first.lines[2]), first.purchases)
     now = [position("a", entered=D(12)), position("b"), position("c")]
-    new = wycena.rebuild(now, ALL, {}, {"a": D(4), "b": D(4), "c": D(1)}, margins, old)
+    new = wycena.rebuild(now, ALL, NO_WASTE, {"a": D(4), "b": D(4), "c": D(1)}, margins, old)
     assert [x.price for x in new.lines] == [D("4.80"), D("6.00"), D("1.20")]
     assert (new.lines[0].quantity, new.lines[1].vat) == (12, 23)
     assert wycena.differences(old, new) == ["inne ilości: 1", "inne ceny zakupu: 3"]
-    assert wycena.rebuild(now, ALL, {}, {}, margins, new).lines == new.lines
-    wasteful = wycena.rebuild(now, ALL, {Category.HEATING: D(10)}, {}, margins, new)
+    assert wycena.rebuild(now, ALL, NO_WASTE, {}, margins, new).lines == new.lines
+    wasteful = wycena.rebuild(now, ALL, CompanySettings(waste={Category.HEATING: D(10)}), {}, margins, new)
     assert wasteful.lines == new.lines
     assert wasteful.purchases["a"] == Purchase(cost=D(4), quantity=D("13.2"))
     assert wycena.differences(new, wasteful) == ["inny zapas: 3"]
-    assert not wycena.rebuild([position(calculated=None)], ALL, {}, {}, margins).lines
+    assert not wycena.rebuild([position(calculated=None)], ALL, NO_WASTE, {}, margins).lines
 
 
 def test_margin_is_shown_as_it_was_set():
@@ -186,28 +188,13 @@ def test_only_work_done_by_others_is_excluded():
         position("e", category=Category.SEWAGE), position("f", category=Category.VENTILATION),
         position("g", part="Rury", in_scope=False),
     ]
-    scope = wycena.Scope(entries, positions)
+    scope = Scope(entries, positions)
     # Wpis o całej kategorii obejmuje części bez własnego wpisu.
     assert scope.exclusions() == (
         "Kanalizacja w budynku", "Ogrzewanie: WC", "Ogrzewanie: wylewka", "Ogrzewanie: pozostałe prace",
     )
-    lines = wycena.rebuild(positions, scope, {}, {}, {}).lines
+    lines = wycena.rebuild(positions, scope, NO_WASTE, {}, {}).lines
     assert [x.position_id for x in lines] == ["b", "f"]
-
-
-def test_purchase_includes_waste():
-    waste = {Category.HEATING: D(5)}
-
-    def quantity(**more):
-        return wycena.quantity_with_waste(position(**more), waste)
-
-    assert quantity() == D("10.5")
-    assert quantity(calculated=D("7.777")) == D("8.17")
-    assert quantity(unit="szt.") == 10  # Zapas firmy nie dotyczy sztuk.
-    assert quantity(unit="szt.", waste=D(5)) == 11  # Wpisany przy pozycji działa zawsze.
-    assert quantity(waste=D(0)) == 10
-    assert quantity(kind=PositionKind.LABOUR, unit="godz.") == 10
-    assert quantity(calculated=None) == 0
 
 
 def test_price_for_other_unit_is_not_used():
@@ -445,25 +432,19 @@ def test_issued_offer_never_changes(c):
 
 
 @needs_database
-def test_undo_in_core_does_not_change_issued_offer(c):
-    """Rdzeń pozwala cofnąć wydanie. Ekran nadal pokazuje wydaną kopię."""
+def test_issue_cannot_be_undone(c):
     id = new_offer(c)
     issue(c, id)
     file = c.get(f"{URL}/{id}/pdf").content
     data = app.state.data
-    created, given = [next(e for e in data.events(1) if e.what.startswith(t)) for t in ("Utworzono", "Wydano")]
-    data.undo(given.id, WHO)
-    for _ in range(2):
-        assert c.get(f"{URL}/{id}/pdf").content == file
-        assert "Nie można jej zmienić" in c.get(f"{URL}?oferta={id}").text
-        assert c.post(f"{URL}/{id}/narzut", data={"target": "calosc", "margin": "1"}).status_code == 409
-        if offer(id):
-            data.undo(created.id, WHO)
-    assert offer(id) is None
+    for start in ("Wydano", "Utworzono"):
+        event = next(e for e in data.events(1) if e.what.startswith(start))
+        with pytest.raises(Conflict):
+            data.undo(event.id, WHO)
+    assert offer(id).status is OfferStatus.ISSUED
+    assert c.get(f"{URL}/{id}/pdf").content == file
     c.post(f"{URL}/{id}/odpowiedz", data={"status": "przyjęta"})
     assert offer(id).status is OfferStatus.ACCEPTED
-    assert c.get(f"{URL}/{id}/pdf").content == file
-    assert "Klient odrzucił" in c.get(f"{URL}?oferta={id}").text
 
 
 @needs_database

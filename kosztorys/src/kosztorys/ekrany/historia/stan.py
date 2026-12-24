@@ -20,7 +20,7 @@ from kosztorys.contracts import (
     ReadingStatus,
     Stored,
 )
-from kosztorys.repository import Conflict, Delete, Repository, Save, Update
+from kosztorys.repository import Conflict, Delete, Repository, Save, Unchanged, Update
 
 State = dict[tuple[type[Stored], str], Stored]
 
@@ -97,7 +97,7 @@ def _rewind(current: State, events: list[Event], investment_id: int, moment: Mom
 READING = {"pages", "reading", "reading_notes"}
 
 
-def operations(target: State, current: State) -> list[Save | Update | Delete]:
+def operations(target: State, current: State) -> list[Save | Update | Delete | Unchanged]:
     """Zmiany, które z obecnego stanu inwestycji robią stan `target`.
 
     Bez zmian zostają: oferty, bo klient mógł je już dostać, ceny i ustawienia,
@@ -120,7 +120,7 @@ def operations(target: State, current: State) -> list[Save | Update | Delete]:
         if kind in (Document, Investment) and (old is None or now is None):
             continue
         if old is None:
-            result.append(Delete(now))
+            result += [Unchanged(now), Delete(now)]
         elif now is None:
             result.append(Save(old))
         else:
@@ -128,5 +128,5 @@ def operations(target: State, current: State) -> list[Save | Update | Delete]:
             if kind is Document and old.id not in read:
                 fields = {k: v for k, v in fields.items() if k not in READING}
             if fields:
-                result.append(Update(now, **fields))
+                result += [Unchanged(now), Update(now, **fields)]
     return result

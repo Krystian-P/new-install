@@ -10,14 +10,29 @@ from kosztorys.contracts import (
     STORED,
     Category,
     Certainty,
+    CompanySettings,
     Contact,
     Document,
     Event,
     InInvestment,
     Investment,
+    Issue,
+    IssueKind,
+    Offer,
+    OfferStatus,
     Position,
+    ScopeTemplate,
 )
-from kosztorys.repository import PROGRAM, Conflict, Delete, NotFound, Save, Update, Who
+from kosztorys.repository import (
+    PROGRAM,
+    Conflict,
+    Delete,
+    NotFound,
+    Save,
+    Unchanged,
+    Update,
+    Who,
+)
 from kosztorys.sample import SampleRepository
 from kosztorys.web import app
 
@@ -164,6 +179,91 @@ def test_document_exists_only_with_file(data):
     file = Document(id=1, investment_id=home.id, name="a.pdf", size=1, added_at=datetime.now(UTC))
     with pytest.raises(ValueError, match="razem z plikiem"):
         repo.change(who, "Dodano plik", Save(file))
+
+
+def test_reads_only_chosen_objects(data):
+    repo, who = data
+    home, _ = investment(repo, who)
+    other, _ = investment(repo, who)
+    repo.change(who, "Dodano", *(Save(position(home, id)) for id in "abc"))
+    repo.change(who, "Dodano", Save(position(other, "a")))
+    assert [p.id for p in repo.all(Position, home.id, ids=["c", "a", "nie-ma"])] == ["a", "c"]
+    assert len(repo.all(Position, ids=["a"])) == 2
+    assert repo.all(Position, home.id, ids=[]) == []
+    assert repo.all(Investment, ids=[home.id]) == [home]
+    assert repo.all(Document, home.id, ids=[1]) == []
+
+
+def test_same_object_twice_in_one_change(data):
+    repo, who = data
+    home, _ = investment(repo, who)
+    a = position(home, "a")
+    event = repo.change(who, "Naraz", Save(a), Update(a, name="B"), Update(a, unit="szt."))
+    now = repo.get(Position, "a", home.id)
+    assert (now.name, now.unit) == ("B", "szt.")
+    repo.undo(event.id, who)
+    assert repo.all(Position) == []
+
+
+def test_unchanged_stops_overwriting(data):
+    repo, who = data
+    old = CompanySettings()
+    repo.change(who, "Zapisano", Save(old))
+    first, second = (ScopeTemplate(id=id, name=id) for id in "ab")
+    repo.change(who, "Pierwszy", Unchanged(old), Update(old, scope_templates=(first,)))
+    with pytest.raises(Conflict, match="Ktoś właśnie zmienił"):
+        repo.change(who, "Drugi", Unchanged(old), Update(old, scope_templates=(second,)))
+    assert repo.get(CompanySettings, "firma").scope_templates == (first,)
+    assert len(repo.events()) == 2
+    with pytest.raises(ValueError):
+        repo.change(who, "Sam warunek", Unchanged(old))
+
+
+def test_issued_offer_cannot_change(data):
+    repo, who = data
+    home, _ = investment(repo, who)
+    offer = Offer(id="oferta-1", investment_id=home.id, version=1)
+    repo.change(who, "Dodano", Save(offer))
+    repo.change(who, "Warunki", Update(offer, terms="30 dni"))
+    issued = repo.change(who, "Wydano", Update(offer, status=OfferStatus.ISSUED))
+    for operation in (
+        Update(offer, terms="inne"),
+        Update(offer, status=OfferStatus.DRAFT),
+        Update(offer, status=OfferStatus.ACCEPTED, terms="inne"),
+        Delete(offer),
+        Save(offer),
+    ):
+        with pytest.raises(Conflict, match="Wydanej oferty"):
+            repo.change(who, "Źle", operation)
+    with pytest.raises(Conflict, match="Wydanej oferty"):
+        repo.undo(issued.id, who)
+    accepted = repo.change(who, "Przyjęto", Update(offer, status=OfferStatus.ACCEPTED))
+    repo.undo(accepted.id, who)
+    now = repo.get(Offer, offer.id, home.id)
+    assert (now.status, now.terms) == (OfferStatus.ISSUED, "30 dni")
+
+
+@pytest.mark.parametrize("use", ["klient", "kontakt", "firma", "adresat"])
+def test_used_contact_is_not_removed(data, use):
+    repo, who = data
+    home, _ = investment(repo, who)
+    contact = Contact(id="k1", name="Anna")
+    added = repo.change(who, "Dodano", Save(contact))
+    user, field, empty = {
+        "klient": (home, "client_id", None),
+        "kontakt": (home, "contact_ids", ()),
+        "firma": (Contact(id="k2", name="Jan"), "company_id", None),
+        "adresat": (
+            Issue(id="s", investment_id=home.id, kind=IssueKind.OWN, title="X"), "addressee_id", None,
+        ),
+    }[use]
+    repo.change(who, "Dodano", Save(user))
+    repo.change(who, "Przypisano", Update(user, **{field: ("k1",) if empty == () else "k1"}))
+    with pytest.raises(Conflict, match="przypisany"):
+        repo.undo(added.id, who)
+    # Usunięcie razem z przypisaniem jest w porządku.
+    repo.change(who, "Usunięto", Delete(contact), Update(user, **{field: empty}))
+    assert repo.get(Contact, "k1") is None
 
 
 def test_sample_data_is_consistent():

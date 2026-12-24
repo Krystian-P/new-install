@@ -27,9 +27,9 @@ from kosztorys.ekrany.materialy.tabela import (
     make_groups,
     make_rows,
     parse_number,
-    rounded,
 )
 from kosztorys.repository import Delete, NotFound, Repository, Save, Update
+from kosztorys.rules import Scope, rounded
 from kosztorys.ui import CurrentInvestment, Data, Place, Screen, User, announce, changed, number, page
 
 screen = Screen("Materiały", Place.TAB, order=40)
@@ -236,6 +236,7 @@ def add(
     position = Position(
         id=f"wlasna.{uuid4().hex}", investment_id=investment.id, entered=entered,
         certainty=Certainty.MANUAL, **fields,
+        in_scope=Scope(data.all(ScopeEntry, investment.id)).covers(fields["category"]),
         sources=(Source(kind=SourceKind.MANUAL, description="Dopisane ręcznie"),),
     )
     event = data.change(user, f"Dodano pozycję: {_name(position)}", Save(position))

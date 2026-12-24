@@ -19,10 +19,12 @@ from kosztorys.contracts import (
     IssueStatus,
     Option,
     Position,
+    ScopeEntry,
     Source,
     SourceKind,
 )
 from kosztorys.repository import Conflict, Delete, Repository, Save, Update
+from kosztorys.rules import Scope
 from kosztorys.storage import StorageError
 from kosztorys.ui import (
     WARSAW,
@@ -109,17 +111,20 @@ def show(request: Request, investment: CurrentInvestment, data: Data, sprawa: st
     if sprawa and (issue := data.get(Issue, sprawa, investment.id)):
         return page(request, "sprawy/sprawa.html", investment=investment, **_details(request, investment, issue))
     issues, cutouts = data.all(Issue, investment.id), _cutouts(request, investment)
-    names = {p.id: p.name for p in data.all(Position, investment.id)}
+    positions = data.all(Position, investment.id)
+    names = {p.id: p.name for p in positions}
+    scope = Scope(data.all(ScopeEntry, investment.id), positions)
+    outside = [i for i in issues if is_open(i) and not scope.matters(i)]
     return page(
         request, "sprawy/lista.html", investment=investment, gone=bool(sprawa),
         groups=[
-            (title, [i for i in issues if i.status is status])
+            (title, [i for i in issues if i.status is status and i not in outside])
             for title, status in (
                 ("Do ustalenia", IssueStatus.NEW),
                 ("Czekają na odpowiedź", IssueStatus.ASKED),
                 ("Rozstrzygnięte", IssueStatus.RESOLVED),
             )
-        ],
+        ] + [("Poza naszym zakresem", outside)],
         cutouts={i.id: cutouts.of(i) for i in issues if is_open(i)},
         positions={i.id: list(dict.fromkeys(names[p] for p in affected(i) if p in names)) for i in issues},
         contacts={c.id: c.name for c in data.all(Contact)},

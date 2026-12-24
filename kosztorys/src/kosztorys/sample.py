@@ -26,19 +26,32 @@ class _Tables:
         self.items = items
         self.events = events
 
-    def read(self, key: Key) -> Stored | None:
-        return self.items.get(key)
+    def read(self, keys: Iterable[Key]) -> dict[Key, Stored]:
+        return {key: self.items[key] for key in keys if key in self.items}
 
-    def write(self, key: Key, item: Stored | None, who: Who) -> None:
-        if item is None:
-            self.items.pop(key, None)
-            return
-        if key.investment_id is not None and Key(Investment, key.investment_id, None) not in self.items:
-            raise Conflict("Inwestycja nie istnieje albo są w niej już dane.")
-        self.items[key] = item
+    def write(self, items: dict[Key, Stored | None], who: Who) -> None:
+        for key, item in items.items():
+            if item is None:
+                self.items.pop(key, None)
+                continue
+            home = Key(Investment, key.investment_id, None)
+            if key.investment_id is not None and home not in self.items and items.get(home) is None:
+                raise Conflict("Inwestycja nie istnieje albo są w niej już dane.")
+            self.items[key] = item
 
     def occupied(self, investment_id: int) -> bool:
         return any(key.investment_id == investment_id for key in self.items)
+
+    def contact_used(self, contact_id: str) -> bool:
+        return any(
+            contact_id in (
+                getattr(item, "client_id", None),
+                getattr(item, "company_id", None),
+                getattr(item, "addressee_id", None),
+                *getattr(item, "contact_ids", ()),
+            )
+            for item in self.items.values()
+        )
 
     def add_event(
         self,
@@ -66,12 +79,19 @@ class SampleRepository(Repository):
         self._events = list(events or ())
         self._last_id = max((k.id for k in self._items if k.kind is Investment), default=0)
 
-    def all(self, kind: type[T], investment_id: int | None = None) -> list[T]:
+    def all(
+        self,
+        kind: type[T],
+        investment_id: int | None = None,
+        ids: Iterable[str | int] | None = None,
+    ) -> list[T]:
+        wanted = None if ids is None else set(ids)
         with self._lock:
             found = [
                 item
                 for key, item in self._items.items()
                 if key.kind is kind
+                and (wanted is None or key.id in wanted)
                 and (
                     investment_id is None
                     or not issubclass(kind, InInvestment)

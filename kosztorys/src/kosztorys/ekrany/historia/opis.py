@@ -37,6 +37,8 @@ FIELDS = {
     "reading": "odczyt", "reading_notes": "uwagi z odczytu", "page": "strona",
     "category": "kategoria", "room": "pomieszczenie", "geometry": "kształt na rysunku",
     "dimensions": "wymiary", "manual": "dorysowane ręcznie", "rejected": "odrzucone",
+    "corrected": "poprawione pola", "note": "uwaga", "is_company": "firma",
+    "deferred_until": "odłożona do", "default_vat": "VAT [%]", "offer_terms": "warunki oferty",
     "part": "część prac", "attributes": "cechy", "calculated": "ilość policzona",
     "entered": "ilość wpisana", "unit": "jednostka", "certainty": "pewność",
     "explanation": "wyjaśnienie", "sources": "źródła", "in_scope": "w zakresie prac",

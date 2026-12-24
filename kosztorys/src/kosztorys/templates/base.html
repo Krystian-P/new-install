@@ -25,7 +25,7 @@
     {% for item in menu %}<a href="{{ item.url() }}"{% if item is sameas current %} aria-current="page"{% endif %}>{{ item.screen.label }}</a>{% endfor %}
   </nav>
   <div class="account">
-    <button class="button quiet" type="button" data-theme hidden>Ciemny motyw</button>
+    <button class="button quiet" type="button" data-theme hidden></button>
     <form method="post" action="/wyloguj"><button class="button quiet" title="Zalogowano jako {{ user.login }}">Wyloguj</button></form>
   </div>
 </header>

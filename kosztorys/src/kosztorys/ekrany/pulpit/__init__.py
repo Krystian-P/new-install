@@ -8,6 +8,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import Response
 
 from kosztorys.contracts import (
+    CompanySettings,
     Contact,
     ContactRole,
     Investment,
@@ -26,8 +27,9 @@ from kosztorys.ekrany.pulpit.lista import (
     plural,
     polish,
 )
-from kosztorys.ekrany.pulpit.sprawy import open_issues, price_max_age, stale_prices, with_products
+from kosztorys.ekrany.pulpit.sprawy import open_issues, stale_prices, with_products
 from kosztorys.repository import Repository, Save
+from kosztorys.rules import Scope, price_max_age
 from kosztorys.ui import WARSAW, Data, Place, Screen, User, changed, is_htmx, page
 
 screen = Screen("Pulpit", Place.MENU, order=10, path="/")
@@ -47,6 +49,14 @@ def _rows(investments: list[Investment], data: Repository) -> list[Row]:
     issues: dict[int, list[Issue]] = {}
     for issue in open_issues(investments, data.all(Issue), _today()):
         issues.setdefault(issue.investment_id, []).append(issue)
+    if issues:  # Sprawy o prace, które robi ktoś inny, nie czekają na firmę.
+        entries, positions = data.all(ScopeEntry), data.all(Position)
+        for id, waiting in issues.items():
+            scope = Scope(
+                (e for e in entries if e.investment_id == id),
+                (p for p in positions if p.investment_id == id),
+            )
+            issues[id] = [issue for issue in waiting if scope.matters(issue)]
     return [
         Row(i, contacts.get(i.client_id), tuple(issues.get(i.id, ())), _today())
         for i in investments
@@ -101,7 +111,7 @@ def issues(request: Request, data: Data):
 @router.get("/pulpit/ceny")
 def prices(request: Request, data: Data):
     """Cała lista albo, dla htmx, skrót na pulpit. Osobno, bo czyta cały cennik."""
-    max_age = price_max_age(data)
+    max_age = price_max_age(data.get(CompanySettings, "firma") or CompanySettings())
     stale = stale_prices(data, _today(), max_age)
     short = is_htmx(request)
     shown = with_products(data, stale[:SHOWN_PRICES] if short else stale)

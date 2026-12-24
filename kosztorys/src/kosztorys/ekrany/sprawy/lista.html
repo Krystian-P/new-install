@@ -8,7 +8,7 @@
 <p class="muted">Rozbieżności i braki w projekcie. Żadna sprawa niczego nie blokuje: kosztorys liczy się dalej z obecnymi ilościami.</p>
 <div class="row">{{ ui.panel_button("Dopisz sprawę", root ~ "/nowa") }}</div>
 {% set waiting = groups[0][1] + groups[1][1] %}
-{% if not waiting and not groups[2][1] %}
+{% if not waiting and not groups[2][1] and not groups[3][1] %}
 {{ ui.empty("Nie ma żadnych spraw", "Pojawią się po odczytaniu projektu. Własną możesz dopisać w każdej chwili.") }}
 {% endif %}
 <form method="get" action="{{ root }}/pismo">
@@ -39,6 +39,13 @@
   {% for issue in groups[2][1] %}
   <li><a href="{{ address(issue) }}">{{ issue.title }}</a>{% for o in issue.options if o.id == issue.chosen_option_id %} <span>{{ o.label }}</span>{% endfor %}{% if issue.answer %} <span class="muted">{{ issue.answer|truncate(120) }}</span>{% endif %}</li>
   {% endfor %}
+</ul>
+{% endif %}
+{% if groups[3][1] %}
+<h3>{{ groups[3][0] }} ({{ groups[3][1]|length }})</h3>
+<p class="muted">Dotyczą prac, które robi ktoś inny. Wrócą na listę, gdy zmienisz zakres prac.</p>
+<ul class="list">
+  {% for issue in groups[3][1] %}<li><a href="{{ address(issue) }}">{{ issue.title }}</a></li>{% endfor %}
 </ul>
 {% endif %}
 {% endblock %}

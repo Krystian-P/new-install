@@ -19,6 +19,7 @@ from jinja2 import FileSystemLoader
 
 from kosztorys import auth, ekrany
 from kosztorys.contracts import (
+    Contact,
     Document,
     DrawingElement,
     Event,
@@ -78,11 +79,13 @@ def _investment(
 CurrentInvestment = Annotated[Investment, Depends(_investment)]
 
 
-def address(item: Investment | Document | DrawingElement | Position | Issue) -> str:
+def address(item: Investment | Contact | Document | DrawingElement | Position | Issue) -> str:
     """Stały adres obiektu. Tak ekrany prowadzą do siebie nawzajem."""
     match item:
         case Investment():
             return f"/inwestycje/{item.id}"
+        case Contact():
+            return f"/klienci/{item.id}"
         case Document():
             screen, query = "rysunki", {"dokument": item.id}
         case DrawingElement():
@@ -247,4 +250,4 @@ def changed(request: Request, event: Event, back: str) -> Response:
 def with_change(url: str, event: Event) -> str:
     parts = urlsplit(url)
     query = [(k, v) for k, v in parse_qsl(parts.query) if k != "zmiana"]
-    return f"{parts.path}?{urlencode([*query, ('zmiana', event.id)])}"
+    return parts._replace(query=urlencode([*query, ("zmiana", event.id)])).geturl()

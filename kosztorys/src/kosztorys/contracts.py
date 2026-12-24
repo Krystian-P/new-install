@@ -170,6 +170,7 @@ class Contact(Stored):
     email: str = ""
     company_id: Id | None = None  # firma, w której pracuje ta osoba
     notes: str = ""
+    is_company: bool | None = None  # brak oznacza, że nikt tego nie ustalił
 
 
 class Rate(Contract):
@@ -219,6 +220,8 @@ class CompanySettings(Stored):
     waste: dict[Category, Decimal] = {}  # zapas w procentach
     rules: tuple[Rule, ...] = ()
     scope_templates: tuple[ScopeTemplate, ...] = ()
+    default_vat: Decimal = Decimal(8)  # procent
+    offer_terms: str = ""  # warunki wpisywane do nowej oferty
 
 
 class Document(InInvestment):
@@ -254,6 +257,7 @@ class DrawingElement(InInvestment):
     dimensions: dict[str, float] = {}  # nazwa z jednostką, np. „długość [m]”
     manual: bool = False  # dorysowany przez użytkownika
     rejected: bool = False  # błędnie wykryty; zostaje, żeby odczyt go nie przywrócił
+    corrected: tuple[str, ...] = ()  # pola poprawione przez użytkownika; odczyt ich nie zmienia
 
 
 class Source(Contract):
@@ -290,6 +294,7 @@ class Position(InInvestment):
     room: str = ""
     floor: str = ""
     in_scope: bool = True
+    note: str = ""  # uwaga użytkownika, na przykład dlaczego zmienił ilość
 
     @property
     def quantity(self) -> Decimal | None:
@@ -334,6 +339,7 @@ class Issue(InInvestment):
     addressee_id: Id | None = None  # kontakt, do którego skierowano sprawę
     chosen_option_id: Id | None = None
     answer: str = ""
+    deferred_until: date | None = None  # odłożona do tego dnia
 
 
 class Product(Stored):

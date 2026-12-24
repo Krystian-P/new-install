@@ -19,19 +19,14 @@ from kosztorys.contracts import (
     ScopeTemplate,
 )
 from kosztorys.repository import Save, Update
+from kosztorys.rules import WHOLE, part_name
 from kosztorys.silnik import CATEGORIES
 
-WHOLE = "Całość"  # wpis o całej kategorii; wpis o części ma pierwszeństwo
 Part = tuple[Category, str]
 Choices = dict[Part, Performer]
 
 # Części, które rozpoznaje silnik. Potrzebne, zanim powstaną pierwsze pozycje.
 _ENGINE_PARTS = {c.name: c.parts for c in CATEGORIES}
-
-
-def part_name(text: str) -> str:
-    text = " ".join(text.split())
-    return WHOLE if text.casefold() in ("", WHOLE.casefold()) else text
 
 
 def _lookup(choices: Mapping[Part, Performer], part: Part) -> Performer | None:

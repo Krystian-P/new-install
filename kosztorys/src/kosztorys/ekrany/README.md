@@ -54,9 +54,16 @@ return changed(request, event, f"/inwestycje/{investment.id}/materialy")
 
 - `Save` zapisuje cały obiekt, `Update` tylko podane pola, `Delete` usuwa. Kilka operacji w jednym `change` to jedna zmiana i jedno „Cofnij”.
 - Przy zmianie istniejącej pozycji używaj `Update`. Inaczej można nadpisać to, co w tym czasie policzył silnik.
+- Gdy nowa wartość powstaje z poprzedniej, na przykład dopisujesz stawkę do listy, dodaj `Unchanged(settings)`. Jeśli ktoś w tym czasie zmienił ustawienia, zapis się nie uda.
+- `data.all(Price, ids=[...])` czyta tylko wybrane obiekty.
+- Wydanej oferty nie da się zmienić ani cofnąć. Pilnuje tego rdzeń.
 - Opis zmiany czyta użytkownik.
 - `changed` pokazuje komunikat z „Cofnij”. Fragment strony z `hx-trigger="zmiana from:body"` odświeży się sam, a strona bez takiego fragmentu wczyta się od nowa.
 - Gdy zmiana się nie uda, `Conflict` sam zamienia się w komunikat.
+
+## Wspólne reguły
+
+Zapas, wiek ceny i zakres prac licz funkcjami z `rules.py`: `quantity_with_waste`, `is_stale`, `Scope`. Własna wersja da inną sumę niż pozostałe ekrany. Klient w ofercie płaci za `position.quantity`, bez zapasu.
 
 ## Panel boczny
 
@@ -74,6 +81,7 @@ Ekrany nie importują się nawzajem. Łączą je stałe adresy, w szablonie `{{ 
 
 | Miejsce | Adres |
 | --- | --- |
+| Kontakt | `/klienci/<id>` |
 | Pozycja | `/inwestycje/1/materialy?pozycja=<id>` |
 | Sprawa | `/inwestycje/1/sprawy?sprawa=<id>` |
 | Dokument | `/inwestycje/1/rysunki?dokument=<id>` |

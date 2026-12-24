@@ -3,7 +3,7 @@
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from kosztorys.contracts import (
     Category,
@@ -11,19 +11,16 @@ from kosztorys.contracts import (
     Contract,
     Match,
     OfferLine,
-    Performer,
     Position,
     PositionKind,
     Price,
     Product,
-    ScopeEntry,
 )
+from kosztorys.rules import Scope, quantity_with_waste
 
 GROSZ = Decimal("0.01")
 DEFAULT_VAT = Decimal(8)
 RATE = "stawka"  # atrybut pozycji: identyfikator stawki z ustawień firmy
-WHOLE = "Całość"  # część oznaczająca całą kategorię
-PIECES = {"szt.", "szt", "kpl.", "kpl"}
 
 
 class Purchase(Contract):
@@ -128,68 +125,6 @@ def project_quantity(position: Position) -> Decimal:
     return (position.quantity or Decimal(0)).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
-def quantity_with_waste(position: Position, waste: Mapping[Category, Decimal]) -> Decimal:
-    """Ilość do kupienia, z zapasem, tak samo jak w Materiałach. Do zamiany na wspólną funkcję rdzenia.
-
-    Zapas firmy dotyczy tylko materiałów mierzonych, a wpisany przy pozycji zawsze.
-    Sztuki zaokrąglają się w górę.
-    """
-    percent = position.waste
-    if percent is None:
-        measured = position.kind is PositionKind.MATERIAL and position.unit not in PIECES
-        percent = waste.get(position.category, Decimal(0)) if measured else Decimal(0)
-    value = (position.quantity or Decimal(0)) * (100 + percent) / 100
-    if position.unit in PIECES:
-        return value.to_integral_value(ROUND_CEILING)
-    return value.quantize(Decimal("0.01"), ROUND_HALF_UP)
-
-
-class Scope:
-    """Kto wykonuje prace. Reguły i nazwy takie same jak na ekranie Zakres.
-
-    Poza ofertą jest tylko to, co robi ktoś inny. Prace nieustalone zostają w sumie.
-    """
-
-    def __init__(self, entries: Iterable[ScopeEntry], positions: Iterable[Position]):
-        self._saved = {(e.category, _part(e.part)): e.performer for e in entries}
-        own = [(p.category, _part(p.part)) for p in positions]
-        self._parts = list(dict.fromkeys([*self._saved, *own]))
-
-    def _others(self, part: tuple[Category, str]) -> bool:
-        whole = self._saved.get((part[0], WHOLE))
-        return self._saved.get(part, whole) is Performer.OTHERS
-
-    def by_others(self, position: Position) -> bool:
-        return self._others((position.category, _part(position.part)))
-
-    def includes(self, position: Position) -> bool:
-        return position.in_scope and not self.by_others(position)
-
-    def exclusions(self) -> tuple[str, ...]:
-        """Czego oferta nie obejmuje."""
-        found = []
-        for category in Category:
-            # Całość na końcu, bo obok innych części oznacza pozostałe prace.
-            parts = sorted((p for p in self._parts if p[0] is category), key=lambda p: (p[1] == WHOLE, p[1]))
-            out = [name for _, name in filter(self._others, parts)]
-            if out and len(out) == len(parts):
-                found.append(category.label)
-            else:
-                found += [f"{category.label}: {_in_sentence(name)}" for name in out]
-        return tuple(found)
-
-
-def _part(text: str) -> str:
-    text = " ".join(text.split())
-    return WHOLE if text.casefold() in ("", WHOLE.casefold()) else text
-
-
-def _in_sentence(part: str) -> str:
-    if part == WHOLE:
-        return "pozostałe prace"
-    return part[0].lower() + part[1:] if part[1:2].islower() else part  # „WC” zostaje „WC”
-
-
 @dataclass(frozen=True)
 class Draft:
     """Wiersze oferty z zakupami. Klucz to numer pozycji."""
@@ -201,7 +136,7 @@ class Draft:
 def rebuild(
     positions: Iterable[Position],
     scope: Scope,
-    waste: Mapping[Category, Decimal],
+    settings: CompanySettings,
     live: Mapping[str, Decimal],
     margins: Mapping[Category, Decimal],
     old: Draft = Draft((), {}),
@@ -234,7 +169,7 @@ def rebuild(
             quantity=quantity, unit=p.unit, price=price,
             vat=line.vat if line else _usual_vat(old.lines, p.category),
         ))
-        purchases[p.id] = Purchase(cost=cost, quantity=quantity_with_waste(p, waste))
+        purchases[p.id] = Purchase(cost=cost, quantity=quantity_with_waste(p, settings))
     # Wierszy bez pozycji nie ma z czym porównać, więc zostają.
     return Draft((*lines, *(line for line in old.lines if not line.position_id)), purchases)
 

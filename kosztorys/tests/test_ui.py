@@ -7,7 +7,8 @@ from test_web import LOGIN, SERVER, client, settings  # noqa: F401
 from fastapi.testclient import TestClient
 from kosztorys import drawings, ekrany, ui
 from kosztorys.contracts import Document, DocumentKind, Source, SourceKind
-from kosztorys.repository import Update, Who
+from kosztorys.repository import Conflict, Update, Who
+from kosztorys.sample import SampleRepository
 from kosztorys.web import app, create_app
 
 needs_database = pytest.mark.skipif(not SERVER, reason="brak TEST_DATABASE_URL")
@@ -156,12 +157,44 @@ def test_file_becomes_document_and_keeps_its_description(settings):  # noqa: F81
         data, who = app.state.data, Who(1, "szef")
         drawings.add(app.state.pool, Storage(), 1, 1, "Rzut.pdf", io.BytesIO(b"%PDF-1.7"))
         file = data.all(Document, 1)[0]
+        uploaded = data.events(1)[0]
+        assert (uploaded.what, uploaded.who) == ("Wgrano plik „Rzut.pdf”", "szef")
+        assert Document.model_validate(uploaded.after[0].data) == file
+        with pytest.raises(Conflict, match="Wgranego pliku"):
+            data.undo(uploaded.id, who)
         assert (file.name, file.size, file.kind) == ("Rzut.pdf", 8, DocumentKind.UNKNOWN)
         event = data.change(who, "Poprawiono rodzaj", Update(file, kind=DocumentKind.PLAN, scale=50))
         assert data.get(Document, file.id, 1).scale == 50
         assert data.get(Document, file.id, 2) is None
         data.undo(event.id, who)
         assert data.get(Document, file.id, 1) == file
+
+
+@needs_database
+def test_investment_details_can_be_changed(sample):
+    url = "/inwestycje/2/dane"
+    assert f'href="{url}"' in sample.get("/inwestycje/2").text
+    assert 'value="Szeregowiec próbny, sam wod-kan"' in sample.get(url).text
+    form = {"name": " Nowa ", "status": "wygrana", "address": "", "offer_due": "2027-02-01"}
+    r = sample.post(url, data=form)
+    assert "<h1>Nowa</h1>" in r.text and "01.02.2027" in r.text
+    action = re.search(r'action="(/cofnij/\d+)"', r.text)[1]
+    sample.post(action, data={"back": "/"})
+    assert "Szeregowiec próbny" in sample.get("/inwestycje/2").text
+    events = len(app.state.data.events())
+    r = sample.post(url, data={"name": "", "status": "inna", "offer_due": "jutro"})
+    assert r.status_code == 400 and r.text.count('aria-invalid="true"') == 3
+    same = {
+        "name": "Szeregowiec próbny, sam wod-kan", "status": "u projektanta",
+        "address": "ul. Wymyślona 2, Przykładowo",
+    }
+    assert "zmiana=" not in str(sample.post(url, data=same).url)
+    assert len(app.state.data.events()) == events
+
+
+def test_change_keeps_place_on_page():
+    event = SampleRepository().events()[0]
+    assert ui.with_change("/a?x=1&zmiana=1#b", event) == f"/a?x=1&zmiana={event.id}#b"
 
 
 def test_wrong_data_source_stops_start(monkeypatch):

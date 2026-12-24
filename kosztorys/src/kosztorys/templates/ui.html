@@ -16,8 +16,8 @@
 {%- endmacro %}
 
 {# Link, który otwiera stronę w panelu bocznym. Bez JavaScriptu jest zwykłym linkiem. #}
-{% macro panel_button(label, href, look="secondary") -%}
-<a class="button {{ look }}" href="{{ href }}" data-panel>{{ label }}</a>
+{% macro panel_button(label, href, look="secondary", attrs=none) -%}
+<a class="button {{ look }}" href="{{ href }}" data-panel{{ _attrs(kwargs, attrs) }}>{{ label }}</a>
 {%- endmacro %}
 
 {# Przyciski wszystkich paneli, które ekrany zgłosiły dla danej rzeczy: on to

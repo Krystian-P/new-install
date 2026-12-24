@@ -12,15 +12,14 @@ from fastapi.responses import RedirectResponse
 
 from kosztorys.contracts import Category, CompanySettings, Match, Price, Product, Rule
 from kosztorys.ekrany.katalog.indeks import SYSTEM, Index, count_categories, kind_label, load
-from kosztorys.repository import Conflict, Delete, Repository, Save, Update
+from kosztorys.repository import Conflict, Delete, Repository, Save, Unchanged, Update
+from kosztorys.rules import PRICE_AGE_RULE, price_max_age
 from kosztorys.ui import WARSAW, Data, Place, Screen, User, changed, is_htmx, page
 
 screen = Screen("Katalog", Place.MENU, order=30)
 router = APIRouter()
 
 PAGE = 50
-RULE = "waznosc-ceny"  # zasada w ustawieniach firmy, wspólna z innymi ekranami
-DEFAULT_DAYS = 90
 FAVOURITES = {"producent": "producers", "system": "systems"}
 
 Text = Annotated[str, Form(max_length=200)]
@@ -31,8 +30,7 @@ def _today() -> date:
 
 
 def _days(data: Repository) -> int:
-    settings = data.get(CompanySettings, "firma")
-    return next((int(r.value) for r in settings.rules if r.id == RULE), DEFAULT_DAYS) if settings else DEFAULT_DAYS
+    return price_max_age(data.get(CompanySettings, "firma") or CompanySettings())
 
 
 def _favourites(request: Request) -> dict[str, set[str]]:
@@ -352,14 +350,15 @@ def save_days(request: Request, user: User, data: Data, days: Text = ""):
     value = _decimal(days, Decimal(1), Decimal(3650), 1)
     if value is None or value != int(value):
         return _prices_page(request, data, days, "Wpisz pełną liczbę dni, od 1 do 3650.")
-    rule = Rule(id=RULE, name="Ważność ceny z hurtowni", value=value, unit="dni")
+    rule = Rule(id=PRICE_AGE_RULE, name="Ważność ceny z hurtowni", value=value, unit="dni")
     settings = data.get(CompanySettings, "firma")
     if settings:
-        rules = [rule if r.id == RULE else r for r in settings.rules]
-        operation = Update(settings, rules=tuple(rules if rule in rules else [*rules, rule]))
+        rules = [rule if r.id == PRICE_AGE_RULE else r for r in settings.rules]
+        rules = tuple(rules if rule in rules else [*rules, rule])
+        operations = Unchanged(settings), Update(settings, rules=rules)
     else:
-        operation = Save(CompanySettings(rules=(rule,)))
-    event = data.change(user, f"Ceny są aktualne przez {int(value)} dni", operation)
+        operations = (Save(CompanySettings(rules=(rule,))),)
+    event = data.change(user, f"Ceny są aktualne przez {int(value)} dni", *operations)
     return changed(request, event, "/katalog/ceny")
 
 

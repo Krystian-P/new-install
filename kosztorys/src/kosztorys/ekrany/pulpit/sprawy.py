@@ -5,7 +5,6 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 
 from kosztorys.contracts import (
-    CompanySettings,
     Investment,
     InvestmentStatus,
     Issue,
@@ -18,9 +17,6 @@ from kosztorys.contracts import (
 from kosztorys.ekrany.pulpit.lista import urgency
 from kosztorys.repository import Repository
 
-# Termin ważności ceny można ustawić zasadą firmy o tym identyfikatorze, w dniach.
-MAX_AGE_RULE, DEFAULT_MAX_AGE = "waznosc-ceny", 90
-
 
 def open_issues(
     investments: Iterable[Investment], issues: Iterable[Issue], today: date
@@ -32,12 +28,6 @@ def open_issues(
          if i.status is not IssueStatus.RESOLVED and i.investment_id in active),
         key=lambda i: (i.status is not IssueStatus.NEW, urgency(active[i.investment_id], today)),
     )
-
-
-def price_max_age(data: Repository) -> int:
-    settings = data.get(CompanySettings, "firma")
-    rules = settings.rules if settings else ()
-    return next((int(r.value) for r in rules if r.id == MAX_AGE_RULE), DEFAULT_MAX_AGE)
 
 
 @dataclass
