@@ -1,6 +1,5 @@
 """Liczenie oferty. Same obliczenia na Decimal, bez bazy i bez stron."""
 
-from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -19,7 +18,9 @@ from kosztorys.contracts import (
 from kosztorys.rules import Scope, quantity_with_waste
 
 GROSZ = Decimal("0.01")
-DEFAULT_VAT = Decimal(8)
+BASIC_VAT = Decimal(23)
+OUTSIDE = {Category.OUTDOOR_SEWAGE, Category.RAINWATER}
+GROUND_SOURCE = ("odwiert", "sond", "dolne źródło", "dolnego źródła")
 RATE = "stawka"  # atrybut pozycji: identyfikator stawki z ustawień firmy
 
 
@@ -146,6 +147,8 @@ def rebuild(
     Wiersz, który już był, zachowuje swój narzut i VAT. Nowy dostaje narzut kategorii.
     """
     before = {line.position_id: line for line in old.lines if line.position_id}
+    positions = list(positions)
+    chosen_vat = _chosen_vat(old.lines, {p.id: legal_vat(p, settings) for p in positions})
     lines, purchases = [], {}
     for p in positions:
         quantity = project_quantity(p)
@@ -167,18 +170,42 @@ def rebuild(
             position_id=p.id, category=p.category,
             name=f"{p.name}, {p.room}" if p.room else p.name,
             quantity=quantity, unit=p.unit, price=price,
-            vat=line.vat if line else _usual_vat(old.lines, p.category),
+            vat=line.vat if line else chosen_vat.get(p.category, legal_vat(p, settings)),
         ))
         purchases[p.id] = Purchase(cost=cost, quantity=quantity_with_waste(p, settings))
     # Wierszy bez pozycji nie ma z czym porównać, więc zostają.
     return Draft((*lines, *(line for line in old.lines if not line.position_id)), purchases)
 
 
-def _usual_vat(lines: Iterable[OfferLine], category: Category) -> Decimal:
-    lines = list(lines)
-    rates = Counter(line.vat for line in lines if line.category is category)
-    rates = rates or Counter(line.vat for line in lines)
-    return rates.most_common(1)[0][0] if rates else DEFAULT_VAT
+def legal_vat(position: Position, settings: CompanySettings) -> Decimal:
+    """Stawka na początek. Ostatecznie wybiera ją użytkownik.
+
+    Obniżona stawka (art. 41 ust. 12 ustawy o VAT) dotyczy robót w budynku
+    mieszkalnym. Prace poza nim mają stawkę podstawową: uchwała NSA I FPS 7/12.
+    Odwierty pod pompę ciepła są sporne, więc dostają stawkę ostrożną.
+    """
+    text = f"{position.part} {position.name}".casefold()
+    ground = position.category is Category.HEAT_PUMP and any(w in text for w in GROUND_SOURCE)
+    return BASIC_VAT if ground or position.category in OUTSIDE else settings.default_vat
+
+
+def _chosen_vat(
+    lines: Iterable[OfferLine], legal: Mapping[str, Decimal]
+) -> dict[Category, Decimal]:
+    """Kategorie, w których użytkownik ustawił wszędzie jedną, własną stawkę.
+
+    Jedna własna stawka w całej ofercie dotyczy też kategorii, których jeszcze nie ma.
+    """
+    rates: dict[Category, set[Decimal]] = {}
+    changed = set()
+    for line in lines:
+        if line.category:
+            rates.setdefault(line.category, set()).add(line.vat)
+            if line.vat != legal.get(line.position_id, line.vat):
+                changed.add(line.category)
+    if changed and len(all_rates := set().union(*rates.values())) == 1:
+        return dict.fromkeys(Category, all_rates.pop())
+    return {c: next(iter(rates[c])) for c in changed if len(rates[c]) == 1}
 
 
 def differences(old: Draft, new: Draft) -> list[str]:

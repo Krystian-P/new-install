@@ -177,6 +177,31 @@ def scope_entry(part, performer, category=Category.HEATING):
     return ScopeEntry(id=id, investment_id=1, category=category, part=part, performer=performer)
 
 
+def test_new_line_gets_legal_or_chosen_vat():
+    def rates(company, positions, old=wycena.Draft((), {})):
+        lines = wycena.rebuild(positions, ALL, company, {}, {}, old).lines
+        return {x.position_id: x.vat for x in lines}
+
+    pump = {"category": Category.HEAT_PUMP}
+    first = [position("a"), position("p", name="Pompa ciepła", **pump), position("s", name="Sonda", **pump),
+             position("d", category=Category.OUTDOOR_SEWAGE)]
+    legal = {"a": 8, "p": 8, "s": 23, "d": 23}
+    assert rates(CompanySettings(), first) == legal
+    assert set(rates(CompanySettings(default_vat=D(23)), first).values()) == {23}
+
+    more = [*first, position("b"), position("o", part="Odwierty", **pump), position("w", category=Category.SEWAGE)]
+    old = wycena.rebuild(first, ALL, CompanySettings(), {}, {})
+    assert rates(CompanySettings(), more, old) == legal | {"b": 8, "o": 23, "w": 8}
+
+    def chosen(category, vat):
+        lines = (x.model_copy(update={"vat": D(vat)}) if category in (None, x.category) else x for x in old.lines)
+        return wycena.Draft(tuple(lines), old.purchases)
+
+    whole_pump = rates(CompanySettings(), more, chosen(Category.HEAT_PUMP, 8))
+    assert whole_pump == {"a": 8, "p": 8, "s": 8, "d": 23, "b": 8, "o": 8, "w": 8}
+    assert set(rates(CompanySettings(), more, chosen(None, 23)).values()) == {23}
+
+
 def test_only_work_done_by_others_is_excluded():
     entries = [
         scope_entry("Wylewka", Performer.OTHERS), scope_entry("Rury", Performer.UNKNOWN),
@@ -330,11 +355,34 @@ def test_margin_on_whole_category_and_position(c):
     stan = fingerprint(c, id)
     r = c.post(f"{URL}/{id}/ceny", data={"stan": stan, f"narzut-{n}": "50", f"cena-{m}": "1 000,50"})
     assert (line(id).price, line(id, MANIFOLD).price) == (D("4.50"), D("1000.50"))
-    assert "zmieniono ceny, pozycji: 2" in r.text
+    assert "zmieniono ceny lub VAT, pozycji: 2" in r.text
     r = c.post(f"{URL}/{id}/ceny", data={"stan": stan, f"cena-{n}": "1"})
     assert r.status_code == 409 and line(id).price == D("4.50")
     c.post(f"{URL}/{id}/vat", data={"target": "ogrzewanie", "vat": "23"})
     assert (line(id).vat, line(id, "wlasna.2").vat) == (23, 8)
+    c.post(f"{URL}/{id}/ceny", data={"stan": fingerprint(c, id), f"vat-{n}": "8"})
+    assert (line(id).vat, line(id).price, line(id, MANIFOLD).vat) == (8, D("4.50"), 23)
+    r = c.post(f"{URL}/{id}/ceny", data={"stan": fingerprint(c, id), f"vat-{n}": "7"})
+    assert r.status_code == 409 and line(id).vat == 8
+
+
+@needs_database
+def test_vat_outside_the_building(c):
+    data = app.state.data
+    data.change(WHO, "Dane", Save(position("rynna", category=Category.RAINWATER, name="Zbiornik")))
+    sond = next(p for p in data.all(Position, 1) if p.name.startswith("Sonda"))
+    entry = next(e for e in data.all(ScopeEntry, 1) if e.part == sond.part)
+    data.change(WHO, "Zakres", Update(sond, in_scope=True), Update(entry, performer=Performer.US))
+    id = new_offer(c)
+    assert (line(id, "rynna").vat, line(id, sond.id).vat, line(id).vat) == (23, 23, 8)
+    others = {x.vat for x in offer(id).lines if x.position_id not in ("rynna", sond.id)}
+    assert others == {8}
+    assert "Sprawdź VAT. 8% przysługuje" in c.get(f"{URL}?oferta={id}").text
+    # Budynek niemieszkalny: jedna stawka na całość dotyczy też nowych pozycji.
+    c.post(f"{URL}/{id}/vat", data={"target": "calosc", "vat": "23"})
+    c.post(f"{URL}/{id}/robocizna", data={"rate": "monter", "category": "ogrzewanie", "quantity": "1"})
+    assert {x.vat for x in offer(id).lines} == {23}
+    assert "Sprawdź VAT. 8%" not in c.get(f"{URL}?oferta={id}").text
 
 
 @needs_database
@@ -405,7 +453,7 @@ def test_issued_offer_never_changes(c):
     data = app.state.data
     file, web = c.get(f"{URL}/{id}/pdf").content, c.get(f"{URL}/{id}/podglad").text
     screen = c.get(f"{URL}?oferta={id}").text
-    assert "Nie można jej zmienić" in screen and "Zapisz ceny" not in screen
+    assert "Nie można jej zmienić" in screen and "Zapisz tabelę" not in screen
     saved = offer(id)
     assert saved.status is OfferStatus.ISSUED and saved.issued_on
 
