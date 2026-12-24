@@ -207,14 +207,14 @@ class Work:
         return is_stale(price, self.today, self.settings)
 
     def prices(self, product: Product) -> list[Price]:
-        """Najnowsza cena od każdego dostawcy, najpierw aktualne i tanie."""
+        """Najnowsza cena od każdego dostawcy, od najniższej. Wiek ceny niczego nie przesuwa."""
         known = self._prices[product.id]
         newest = {}
         for price in sorted(known, key=lambda p: p.valid_on):
             # Cena z przyszłą datą liczy się tylko wtedy, gdy nie ma innej.
             if price.valid_on <= self.today or price.supplier not in newest:
                 newest[price.supplier] = price
-        return sorted(newest.values(), key=lambda p: (self.outdated(p), p.net))
+        return sorted(newest.values(), key=lambda p: (p.net, -p.valid_on.toordinal()))
 
     def pick(self, product: Product, price_id: str | None = None) -> Pick:
         price = next((p for p in self._prices[product.id] if p.id == price_id), None)

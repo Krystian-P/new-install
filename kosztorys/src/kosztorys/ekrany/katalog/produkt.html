@@ -25,7 +25,7 @@
   {% set cells = [] %}
   {% for entry in entries %}
     {% set price = entry.price if compare else entry %}
-    {% set net %}{{ own.price(price, product.unit) }}{% if compare and loop.first and not entry.stale and entries|rejectattr("stale")|list|length > 1 %}<br>{{ ui.badge("najtaniej", "good") }}{% endif %}{% endset %}
+    {% set net %}{{ own.price(price, product.unit) }}{% if compare and loop.first and entries|length > 1 %}<br>{{ ui.badge("najtaniej", "good") }}{% endif %}{% endset %}
     {% set date %}{% if compare %}{{ own.dated(entry) }}{% else %}{{ price.valid_on|dzien }}{% endif %}{% endset %}
     {% set edit %}<a class="button secondary" data-panel href="{{ base }}/cena?cena={{ price.id }}" aria-label="Zmień cenę: {{ price.supplier }}, {{ price.valid_on|dzien }}">Zmień</a>{% endset %}
     {% set _ = cells.append([price.supplier, net, price.list_price|kwota, price.discount|liczba ~ "%", date, price.origin or "nie podano", edit]) %}
@@ -37,7 +37,7 @@
 <div class="row">{{ ui.panel_button("Dodaj cenę", base ~ "/cena", "primary") }}</div>
 {% if offers %}
   {{ prices("Najnowsza cena każdego dostawcy, za " ~ product.unit, offers, true) }}
-  <p class="note">Cena jest nieaktualna, gdy ma więcej niż {{ days }} dni. <a href="/katalog/ceny">Zmień termin</a></p>
+  <p class="note">Cena jest nieaktualna, gdy ma więcej niż {{ days }} dni. To tylko znacznik. <a href="/katalog/ceny">Zmień termin</a></p>
 {% else %}
   {{ ui.empty("Nie ma jeszcze aktualnej ceny", "Dodaj cenę z telefonu, faktury albo cennika.") }}
 {% endif %}

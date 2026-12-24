@@ -296,3 +296,7 @@ def test_price_validity_can_be_set_before_it_is_stored(sample):
     confirm(sample, r)
     assert [(rule.id, rule.value, rule.unit) for rule in stored().rules][-1] == ("waznosc-ceny", 30, "dni")
     assert len(stored().rules) == 3
+    text = sample.get("/ustawienia").text
+    # To przypomnienie, a nie zasada, więc ma osobną sekcję.
+    assert text.index("Zasady montażu") < text.index("Przypomnienia") < text.index("Ważność ceny z hurtowni")
+    assert "Niczego to nie blokuje" in text

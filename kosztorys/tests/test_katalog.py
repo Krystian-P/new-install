@@ -95,7 +95,7 @@ def test_order_is_natural_and_exact_code_is_first():
     assert [p.id for p in index.search("16")] == ["a", "b"]
 
 
-def test_offers_use_newest_price_and_put_stale_last():
+def test_offers_use_newest_price_and_ignore_age_in_order():
     today = _today()
 
     def price(id, supplier, value, age):
@@ -109,7 +109,7 @@ def test_offers_use_newest_price_and_put_stale_last():
     )
     offers = index.offers("p", today, 90)
     assert [(o.price.id, o.stale) for o in offers] == [
-        ("graniczna", False), ("nowa", False), ("stara", True),
+        ("stara", True), ("graniczna", False), ("nowa", False),
     ]
     assert {p.id for p in index.discountable("A", today)} == {"przyszla", "nowa"}
 
