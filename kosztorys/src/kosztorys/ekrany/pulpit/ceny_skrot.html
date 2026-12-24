@@ -1,0 +1,5 @@
+{% import "pulpit/klocki.html" as my %}
+{% if prices %}
+<ul class="list">{% for item in prices %}{{ my.price_item(item, plural, 1) }}{% endfor %}</ul>
+<p><a href="/pulpit/ceny">Pokaż wszystkie nieaktualne ceny ({{ count }})</a></p>
+{% else %}<p>Żadna użyta cena nie jest starsza niż {{ max_age }} dni.</p>{% endif %}
