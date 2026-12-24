@@ -1,0 +1,95 @@
+{% import "ui.html" as ui %}
+{% import "sprawy/klocki.html" as my %}
+{% set root = "/inwestycje/" ~ investment.id ~ "/sprawy" %}
+{% set url = root ~ "/sprawa/" ~ issue.id %}
+{% set in_panel = layout == "panel.html" %}
+<div class="sprawy-szczegoly" data-sprawy>
+<p>{{ my.status(issue) }}{% if issue.category %} {{ ui.badge(issue.category.label) }}{% endif %}</p>
+{% for c in contacts if c.id == issue.addressee_id %}<p>Skierowano do: <b>{{ c.name }}</b> ({{ c.role }})</p>{% endfor %}
+{% if issue.description %}<p class="sprawy-tekst">{{ issue.description }}</p>{% endif %}
+{% if not open %}
+<div class="message good">
+  <p><b>Ustalono:</b> {{ chosen.label if chosen else "" }}</p>
+  {% if issue.answer %}<p class="sprawy-tekst">{{ issue.answer }}</p>{% endif %}
+  {% if history.decision %}<p>{{ history.decision.who }}, {{ history.decision.at|chwila }}</p>{% endif %}
+</div>
+{% endif %}
+{{ my.cutouts(cutouts, investment.id) }}
+
+{% if comparison.rows %}
+{% set columns = ["Pozycja", ("Teraz", "number")] %}
+{% for o in issue.options %}{% set _ = columns.append((o.label, "number")) %}{% endfor %}
+{% set rows = [] %}
+{% for row in comparison.rows %}
+  {% set p = row.position %}
+  {% set name %}<a href="{{ address(p) }}">{{ p.name }}</a>{% if p.room %} <span class="muted">{{ p.room }}</span>{% endif %}{% if open %} {{ ui.badge("czeka na decyzję", "warning") }}{% endif %}{% if not p.in_scope %} {{ ui.badge("poza zakresem") }}{% endif %}{% if row.overridden %} <span class="note">Wpisano ręcznie {{ p.entered|liczba }} {{ p.unit }}. Ta ilość zostanie.</span>{% endif %}{% endset %}
+  {% set cells = [name, p.quantity|liczba ~ "\u00a0" ~ p.unit] %}
+  {% for cell in row.options %}
+    {% set text %}{{ cell.quantity|liczba ~ "\u00a0" ~ p.unit }}{% if cell.quantity == row.now.quantity %}<br><span class="note">bez zmian</span>{% elif not p.in_scope %}{% elif cell.cost is none or row.now.cost is none %}<br><span class="note">brak ceny</span>{% else %}<br><span class="note">{{ my.signed(cell.cost - row.now.cost) }}</span>{% endif %}{% endset %}
+    {% set _ = cells.append(text) %}
+  {% endfor %}
+  {% set _ = rows.append(cells) %}
+{% endfor %}
+{% set total = ["Koszt zakupu razem", ""] %}
+{% for d in comparison.differences %}{% set _ = total.append("nie wiadomo" if d is none else ("bez zmian" if d == 0 and not comparison.unpriced else my.signed(d))) %}{% endfor %}
+{% set _ = rows.append(total) %}
+{{ ui.table("Co zmieni decyzja", columns, rows) }}
+<p class="note">Koszt netto z zapasem, bez zaokrąglania do pełnych opakowań.{% if comparison.unpriced %} Pozycje bez dobranej ceny: {{ comparison.unpriced }}. Nie ma ich w sumie.{% endif %}</p>
+{% elif issue.options %}
+<p><b>Warianty:</b> {% for o in issue.options %}{{ o.label }}{% if not loop.last %} albo {% endif %}{% endfor %}</p>
+{% endif %}
+{% if comparison.missing %}<p class="note">Decyzja zmieni też pozycje, których nie ma jeszcze w kosztorysie: {{ comparison.missing }}.</p>{% endif %}
+
+{% macro decision() %}
+{% call my.form(url ~ "/decyzja", in_panel) %}
+  {% if issue.options %}
+  <fieldset class="sprawy-warianty"><legend>Co wybierasz?</legend>
+    {% for o in issue.options %}
+    <label class="check"><input type="radio" name="wariant" value="{{ o.id }}"{% if o.id == issue.chosen_option_id %} checked{% endif %}> {{ o.label }}</label>
+    {% endfor %}
+    <label class="check"><input type="radio" name="wariant" value=""{% if not open and not chosen %} checked{% endif %}> Co innego, opiszę niżej</label>
+  </fieldset>
+  {% endif %}
+  {{ ui.textarea("odpowiedz", "Odpowiedź albo uzasadnienie", issue.answer, id="odpowiedz-" ~ issue.id, maxlength=5000) }}
+  <div class="row">
+    {{ ui.button("Rozstrzygnij" if open else "Zapisz decyzję") }}
+    {% if open %}{{ ui.button("Zapisz samą odpowiedź", "secondary", name="tylko_odpowiedz", value="1") }}{% endif %}
+  </div>
+{% endcall %}
+{% endmacro %}
+
+{% if open %}
+<h3>Decyzja</h3>
+{{ decision() }}
+<p class="note">Możesz też zostawić sprawę na później. Kosztorys liczy się dalej z obecnymi ilościami.</p>
+<h3>Zapytaj</h3>
+{% if contacts %}
+{% call my.form(root ~ "/zapytano", in_panel) %}
+  <input type="hidden" name="sprawa" value="{{ issue.id }}">
+  {% set people = [("", "Wybierz osobę")] %}{% for c in contacts %}{% set _ = people.append((c.id, c.name ~ " (" ~ c.role ~ ")")) %}{% endfor %}
+  {{ ui.select("adresat", "Do kogo", people, issue.addressee_id or "", id="adresat-" ~ issue.id, required=true, help="Program sam niczego nie wysyła. Zapisze tylko, że czekasz na odpowiedź.") }}
+  <div class="row">{{ ui.button("Oznacz jako zapytano", "secondary") }}{{ ui.link_button("Przygotuj pismo", root ~ "/pismo?sprawa=" ~ issue.id) }}</div>
+{% endcall %}
+{% else %}<p>Najpierw dodaj osobę w zakładce <a href="/klienci">Klienci</a>.</p>{% endif %}
+{% else %}
+<details class="sprawy-zwijane"><summary>Zmień decyzję</summary>{{ decision() }}</details>
+{% call my.form(url ~ "/wznow", in_panel) %}{{ ui.button("Wróć do ustalania", "secondary") }}<p class="note">Sprawa znów będzie czekać na decyzję. Ilości zostaną takie, jakie są teraz.</p>{% endcall %}
+{% endif %}
+
+{% if own %}
+<details class="sprawy-zwijane"><summary>Popraw albo usuń sprawę</summary>
+  {% call my.form(url ~ "/popraw", in_panel) %}
+    {{ ui.field("tytul", "Co trzeba ustalić", issue.title, id="tytul-" ~ issue.id, required=true, maxlength=200) }}
+    {{ ui.textarea("opis", "Szczegóły", issue.description, id="opis-" ~ issue.id, maxlength=5000) }}
+    {{ ui.select("kategoria", "Kategoria", categories, issue.category or "", id="kategoria-" ~ issue.id) }}
+    {{ ui.button("Zapisz", "secondary") }}
+  {% endcall %}
+  {% call my.form(url ~ "/usun", in_panel) %}<div class="row">{{ ui.button("Usuń sprawę", "danger") }}</div>{% endcall %}
+</details>
+{% endif %}
+
+{% if history.events %}
+<h3>Historia sprawy</h3>
+<ul class="list">{% for e in history.events %}<li><span>{{ e.what }}</span> <span class="muted">{{ e.who }}, {{ e.at|chwila }}</span></li>{% endfor %}</ul>
+{% endif %}
+</div>

@@ -1,0 +1,82 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}{{ contact.name }}{% endblock %}
+{% block body %}
+{% set here = "/klienci/" ~ contact.id %}
+<p><a href="/klienci">Wszyscy klienci</a></p>
+<div class="row klienci-rola">
+  {{ ui.badge(contact.role) }}
+  {{ ui.panel_button("Zmień dane", here ~ "/edytuj") }}
+</div>
+<dl class="facts">
+  <div><dt>Telefon</dt><dd>{% if contact.phone %}<a href="tel:{{ contact.phone|replace(" ", "") }}">{{ contact.phone }}</a>{% else %}nie podano{% endif %}</dd></div>
+  <div><dt>E-mail</dt><dd>{% if contact.email %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% else %}nie podano{% endif %}</dd></div>
+  <div><dt>Adres</dt><dd>{{ contact.address or "nie podano" }}</dd></div>
+  <div><dt>NIP</dt><dd>{{ show_nip(contact.nip) or "nie podano" }}</dd></div>
+  {% if company %}<div><dt>Pracuje w</dt><dd><a href="/klienci/{{ company.id }}">{{ company.name }}</a></dd></div>{% endif %}
+</dl>
+{% if contact.notes %}<h3>Uwagi</h3><p class="klienci-uwagi">{{ contact.notes }}</p>{% endif %}
+
+<h3>Inwestycje</h3>
+{% if mine %}
+<ul class="list">
+  {% for item, role in mine %}
+  <li>
+    <a href="{{ address(item) }}">{{ item.name }}</a> {{ ui.badge(item.status) }} <span class="muted">{{ role }}</span>
+    <form class="klienci-koniec" method="post" action="{{ here }}/inwestycje/{{ item.id }}/odlacz">{{ ui.button("Odłącz", "quiet", attrs={"aria-label": "Odłącz od inwestycji " ~ item.name}) }}</form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p>Ten kontakt nie jest jeszcze przypisany do żadnej inwestycji.</p>{% endif %}
+
+{% if replacing %}
+{% set item, old = replacing %}
+<form class="message warning" method="post" action="{{ here }}/inwestycje" role="alert" tabindex="-1" autofocus>
+  <p>Inwestycja „{{ item.name }}” ma już klienta: {{ old.name }}. Zastąpić go kontaktem „{{ contact.name }}”?</p>
+  <input type="hidden" name="investment_id" value="{{ item.id }}">
+  <input type="hidden" name="as_client" value="1">
+  <input type="hidden" name="replace" value="{{ old.id }}">
+  <div class="row">{{ ui.button("Zastąp klienta") }}{{ ui.link_button("Zostaw bez zmian", here) }}</div>
+</form>
+{% elif free %}
+<form class="row" method="post" action="{{ here }}/inwestycje">
+  {% set options = [] %}
+  {% for item, client in free %}{% set _ = options.append((item.id, item.name ~ (" (klient: " ~ client ~ ")" if client else ""))) %}{% endfor %}
+  {{ ui.select("investment_id", "Przypisz do inwestycji", options) }}
+  {{ ui.select("as_client", "Jako", [("1", "klient"), ("0", as_contact)], "1" if contact.role == "klient" else "0") }}
+  {{ ui.button("Przypisz", "secondary") }}
+</form>
+{% endif %}
+
+{% if offers %}
+<h3>Oferty</h3>
+<ul class="list">
+  {% for item, offer in offers %}
+  <li>
+    <a href="{{ address(item) }}/oferta">{{ item.name }}, oferta nr {{ offer.version }}{% if offer.name %}, {{ offer.name }}{% endif %}</a>
+    {{ ui.badge(offer.status, {"przyjęta": "good", "odrzucona": "bad"}.get(offer.status, "")) }}
+    {% if offer.issued_on %}<span class="muted">wydana {{ offer.issued_on|dzien }}</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% elif contact.role == "klient" %}
+<h3>Oferty</h3>
+<p>Nie ma jeszcze żadnej oferty dla tego klienta.</p>
+{% endif %}
+
+{% if people or (contact.nip and not contact.company_id) %}
+<h3>Osoby w tej firmie</h3>
+{% if people %}
+<ul class="list">
+  {% for person in people %}
+  <li><a href="/klienci/{{ person.id }}">{{ person.name }}</a> {% if person.phone %}<a href="tel:{{ person.phone|replace(" ", "") }}">{{ person.phone }}</a>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+<div class="row">{{ ui.panel_button("Dodaj osobę z tej firmy", "/klienci/nowy?firma=" ~ contact.id) }}</div>
+{% endif %}
+
+<h3>Usuwanie</h3>
+{% if in_use %}<p class="muted">{{ in_use }}</p>
+{% else %}<form method="post" action="{{ here }}/usun">{{ ui.button("Usuń kontakt", "danger") }}</form>{% endif %}
+{% endblock %}

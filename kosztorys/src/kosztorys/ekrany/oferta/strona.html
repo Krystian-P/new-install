@@ -1,0 +1,153 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Oferta{% endblock %}
+{% macro look(status) %}{{ {OfferStatus.ACCEPTED: "good", OfferStatus.REJECTED: "bad", OfferStatus.DRAFT: "warning"}.get(status, "") }}{% endmacro %}
+{% macro title(offer) %}Oferta {{ offer.version }}{% if offer.name %}: {{ offer.name }}{% endif %}{% endmacro %}
+{% macro input(name, label, value, unit, pattern, hint) %}<span class="oferta-pole"><input name="{{ name }}" value="{{ value }}" inputmode="decimal" autocomplete="off" required pattern="{{ pattern }}" title="{{ hint }}" aria-label="{{ label }}"> {{ unit }}</span>{% endmacro %}
+{% set number_pattern = "\\s*[0-9][0-9\\s]*([.,][0-9]{1,2})?\\s*" %}
+{% set margin_pattern = "\\s*-?[0-9]+([.,][0-9]{1,2})?\\s*" %}
+{% set hint = "Liczba, najwyżej dwa miejsca po przecinku" %}
+{% block body %}
+{% if not view %}
+{% call ui.empty("Nie ma jeszcze żadnej oferty", "Program weźmie pozycje w zakresie prac, ceny z doboru i narzuty z ustawień.") %}
+<form method="post" action="{{ base }}">{{ ui.button("Utwórz ofertę") }}</form>
+{% endcall %}
+{% else %}
+{% set offer, totals, here = view.offer, view.totals, base ~ "/" ~ view.offer.id %}
+
+<ul class="list" aria-label="Wersje oferty">
+  {% for other in views %}
+  <li>
+    <a href="{{ base }}?oferta={{ other.offer.id }}"{% if other is sameas view %} aria-current="true" class="oferta-wybrana"{% endif %}>{{ title(other.offer) }}</a>
+    {{ ui.badge(other.offer.status, look(other.offer.status)|string) }}
+    <span>{{ other.totals.gross|kwota }} brutto</span>
+    <span class="muted">zysk {{ other.profit|kwota }}{% if other.without_cost %} (niepełny){% endif %}</span>
+  </li>
+  {% endfor %}
+</ul>
+
+<h3>{{ title(offer) }}</h3>
+{% if offer.issued_on %}<p>Wydana {{ offer.issued_on|dzien }}. Nie można jej zmienić, a poprawka tworzy kolejną wersję.</p>{% endif %}
+<div class="row">
+  {{ ui.link_button("Podgląd dla klienta", here ~ "/podglad", "primary") }}
+  {{ ui.link_button("Pobierz PDF", here ~ "/pdf") }}
+  {{ ui.button("Popraw jako kolejną wersję" if not view.editable else "Nowy wariant", "secondary", "button", attrs={"data-open": "oferta-wariant"}) }}
+  {% if view.editable %}{{ ui.button("Wydaj ofertę", "secondary", "button", attrs={"data-open": "oferta-wydanie"}) }}{% endif %}
+</div>
+
+<dl class="facts">
+  <div><dt>Netto</dt><dd>{{ totals.net|kwota }}</dd></div>
+  <div><dt>VAT</dt><dd>{{ totals.vat|kwota }}</dd></div>
+  <div><dt>Brutto</dt><dd>{{ totals.gross|kwota }}</dd></div>
+  <div><dt>Zysk, widzi go tylko firma</dt><dd>{{ view.profit|kwota }}</dd></div>
+</dl>
+<p class="muted">Klient płaci za ilość z projektu. Firma kupuje z zapasem, więc zapas pomniejsza zysk.{% if view.without_cost %} Nie obejmuje pozycji bez ceny zakupu: {{ view.without_cost }}.{% endif %}</p>
+
+{% if view.editable %}
+{% if changes %}
+<div class="message warning">
+  <p>Kosztorys jest inny niż ta oferta ({{ changes|join(", ") }}).</p>
+  <form method="post" action="{{ here }}/aktualizuj">{{ ui.button("Zaktualizuj ofertę", "secondary") }}</form>
+  <p>Narzuty zostaną, a ilości, zakres i ceny zakupu będą obecne.</p>
+</div>
+{% endif %}
+
+<h3>Co widzi klient</h3>
+<form class="row" method="post" action="{{ here }}/widok">
+  {{ ui.select("detail", "W ofercie pokaż", details, view.detail) }}
+  {{ ui.button("Zapisz widok", "secondary") }}
+</form>
+
+<h3>Narzut i VAT</h3>
+<p class="muted">Narzut kategorii: {% for c in present %}{{ c.label }} {{ margins[c]|liczba }}%{{ ", " if not loop.last }}{% else %}brak pozycji{% endfor %}. Dla jednej pozycji wpisz go w tabeli.</p>
+<form class="row" method="post" action="{{ here }}/narzut">
+  {{ ui.select("target", "Narzut na", targets, id="narzut-cel") }}
+  {{ ui.field("margin", "Narzut", unit="%", inputmode="decimal", autocomplete="off", required=true, pattern=margin_pattern, title=hint) }}
+  {{ ui.button("Ustaw narzut", "secondary") }}
+</form>
+<form class="row" method="post" action="{{ here }}/vat">
+  {{ ui.select("target", "VAT na", targets, id="vat-cel") }}
+  {{ ui.select("vat", "Stawka VAT w procentach", vat_rates) }}
+  {{ ui.button("Ustaw VAT", "secondary") }}
+</form>
+
+<h3>Robocizna i sprzęt</h3>
+{% if rates %}
+<form class="row" method="post" action="{{ here }}/robocizna">
+  {% set options = [] %}{% for r in rates %}{% set _ = options.append((r.id, r.name ~ ", koszt " ~ r.price|kwota ~ " / " ~ r.unit)) %}{% endfor %}
+  {{ ui.select("rate", "Stawka", options) }}
+  {{ ui.select("category", "Kategoria", categories) }}
+  {{ ui.field("name", "Nazwa, jeśli inna niż stawki", id="robocizna-nazwa", maxlength=200) }}
+  {{ ui.field("quantity", "Ilość", inputmode="decimal", autocomplete="off", required=true, pattern=number_pattern, title=hint) }}
+  {{ ui.button("Dodaj", "secondary") }}
+</form>
+{% else %}<p>W ustawieniach nie ma jeszcze stawek za robociznę i sprzęt.</p>{% endif %}
+{% endif %}
+
+<h3>Pozycje</h3>
+{% if view.rows %}
+{% set rows = [] %}
+{% for row in view.rows %}
+{% set line = row.line %}
+{% set name %}{{ line.name }}{% if line.category %}<br><span class="muted">{{ line.category.label }}</span>{% endif %}{% if view.editable and row.removable %}<br><button class="button quiet oferta-usun" form="oferta-usun" name="position_id" value="{{ line.position_id }}" aria-label="Usuń: {{ line.name }}">Usuń</button>{% endif %}{% endset %}
+{% set margin %}{% if row.cost is none or not row.margin_text %}–{% elif view.editable %}{{ input("narzut-" ~ loop.index0, "Narzut: " ~ line.name, row.margin_text, "%", margin_pattern, hint) }}{% else %}{{ row.margin_text }}%{% endif %}{% endset %}
+{% set price %}{% if view.editable %}{{ input("cena-" ~ loop.index0, "Cena sprzedaży: " ~ line.name, row.price_text, "zł", number_pattern, hint) }}{% else %}{{ line.price|kwota }}{% endif %}{% endset %}
+{% set cost %}{{ row.cost|kwota }}{% if row.cost is not none and row.purchase.quantity != line.quantity %}<br><span class="muted oferta-kupno">kupno {{ row.purchase.quantity|liczba }} {{ line.unit }}</span>{% endif %}{% endset %}
+{% set _ = rows.append([name, line.quantity|liczba(3) ~ " " ~ line.unit, cost, margin, price, line.vat|liczba ~ "%", row.net|kwota, row.profit|kwota]) %}
+{% endfor %}
+{% set columns = ["Nazwa", ("Ilość", "number"), ("Cena zakupu", "number"), ("Narzut", "number"), ("Cena sprzedaży", "number"), ("VAT", "number"), ("Wartość netto", "number"), ("Zysk", "number")] %}
+{% if view.editable %}
+<form method="post" action="{{ here }}/robocizna/usun" id="oferta-usun"></form>
+<form method="post" action="{{ here }}/ceny" data-oferta-ceny>
+  <input type="hidden" name="stan" value="{{ view.fingerprint }}">
+  {{ ui.table("Zmień narzut albo cenę i zapisz", columns, rows) }}
+  <div class="oferta-zapis">{{ ui.button("Zapisz ceny") }}</div>
+</form>
+{% else %}{{ ui.table("Pozycje oferty", columns, rows) }}{% endif %}
+{% else %}{{ ui.empty("Oferta nie ma pozycji", "Dodaj materiały w zakładce Materiały albo robociznę powyżej.") }}{% endif %}
+
+<h3>Oferta nie obejmuje</h3>
+{% if offer.exclusions %}<ul>{% for name in offer.exclusions %}<li>{{ name }}</li>{% endfor %}</ul>
+{% else %}<p>Zakres prac nie ma żadnych wyłączeń.</p>{% endif %}
+
+{% if view.editable %}
+<h3>Nazwa i warunki</h3>
+<form method="post" action="{{ here }}/opis">
+  {{ ui.field("name", "Nazwa wariantu", offer.name, help="Klient widzi tę nazwę.", id="opis-nazwa", maxlength=200) }}
+  {{ ui.textarea("terms", "Warunki dla klienta", offer.terms, maxlength=5000) }}
+  {{ ui.button("Zapisz nazwę i warunki", "secondary") }}
+</form>
+<form class="row" method="post" action="{{ here }}/usun">{{ ui.button("Usuń wersję roboczą", "danger") }}</form>
+
+{% call ui.window("oferta-wydanie", "Wydać ofertę?") %}
+<p>Po wydaniu oferty nie da się zmienić ani cofnąć. Poprawka utworzy kolejną wersję.</p>
+<form method="post" action="{{ here }}/wydaj">
+  <input type="hidden" name="stan" value="{{ view.fingerprint }}">
+  {% if problems %}
+  <p>Sprawdź przed wydaniem:</p>
+  <ul>{% for text in problems %}<li>{{ text }}</li>{% endfor %}</ul>
+  {{ ui.checkbox("mimo", "Wydaj mimo tych uwag", required=true) }}
+  {% endif %}
+  <div class="row">{{ ui.button("Wydaj ofertę") }}{{ ui.button("Jeszcze nie", "secondary", "button", attrs={"data-close": true}) }}</div>
+</form>
+{% endcall %}
+{% else %}
+<h3>Warunki</h3>
+<p class="oferta-warunki">{{ offer.terms or "Nie podano." }}</p>
+<h3>Odpowiedź klienta</h3>
+<form class="row" method="post" action="{{ here }}/odpowiedz">
+  {% if offer.status != OfferStatus.ACCEPTED %}{{ ui.button("Klient przyjął", "secondary", name="status", value=OfferStatus.ACCEPTED) }}{% endif %}
+  {% if offer.status != OfferStatus.REJECTED %}{{ ui.button("Klient odrzucił", "secondary", name="status", value=OfferStatus.REJECTED) }}{% endif %}
+</form>
+{% endif %}
+
+{% call ui.window("oferta-wariant", "Kolejna wersja oferty") %}
+<p>Powstanie kopia z tymi samymi cenami. Obecna wersja się nie zmieni.</p>
+<form method="post" action="{{ base }}">
+  <input type="hidden" name="z" value="{{ offer.id }}">
+  {{ ui.field("name", "Nazwa wariantu", offer.name, help="Na przykład „Tańszy system”. Klient widzi tę nazwę.", id="wariant-nazwa", maxlength=200) }}
+  <div class="row">{{ ui.button("Utwórz") }}{{ ui.button("Anuluj", "secondary", "button", attrs={"data-close": true}) }}</div>
+</form>
+{% endcall %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "zakres/_pola.html" as pola %}
+{% block title %}Nowy typowy zakres{% endblock %}
+{% block body %}
+{% set in_panel = layout == "panel.html" %}
+{% set url = address(investment) ~ "/zakres/wzor" %}
+<div class="zakres">
+{% if lines.values()|select|list %}
+<p>Użyjesz go jednym przyciskiem w kolejnej inwestycji. Zakres tej inwestycji się nie zmieni.</p>
+<dl>
+  {% for who, parts in lines.items() %}{% if parts %}<dt>{{ who|capitalize }}</dt><dd>{{ parts|join(", ") }}</dd>{% endif %}{% endfor %}
+</dl>
+<form method="post" action="{{ url }}"{{ pola.go(url, in_panel, "post") }}>
+  {{ pola.hidden(fields) }}
+  {{ ui.field("nazwa", "Nazwa", name, help="Na przykład „sam wod-kan”.", error=error, id="zakres-nazwa", required=true, maxlength=max_name, autocomplete="off", autofocus=true) }}
+  {% if taken %}{{ ui.checkbox("zastap", "Zastąp tamten zakres", value=taken, id="zakres-zastap") }}{% endif %}
+  <div class="row">
+    {{ ui.button("Zapisz typowy zakres") }}
+    {{ pola.link("Wróć do wyboru", back, in_panel) }}
+  </div>
+</form>
+{% else %}
+{{ ui.message("Najpierw zaznacz, kto wykonuje choć jedną część prac.") }}
+{{ pola.link("Wróć do wyboru", back, in_panel) }}
+{% endif %}
+</div>
+{% endblock %}

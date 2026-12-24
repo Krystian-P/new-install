@@ -1,0 +1,56 @@
+{% import "ui.html" as ui %}
+
+{# Wiersz pozycji. Każda pozycja ma własny tbody, bo pod nią rozwijają się szczegóły. #}
+{% macro row(row, investment, open=false) -%}
+{% set p = row.position %}
+{% set place = p.sources|selectattr("document_id")|first %}
+<tr role="row" class="materialy-wiersz{% if not p.in_scope %} materialy-poza{% endif %}" data-tekst="{{ row.text }}" data-cechy="{{ row.flags|join(" ") }}">
+  <td role="cell" class="materialy-wybor"><label><input type="checkbox" data-kol="wybor" autocomplete="off" aria-label="Zaznacz: {{ p.name }}{% if p.room %}, {{ p.room }}{% endif %}"></label></td>
+  <td role="cell" class="materialy-opis">
+    <button type="button" class="materialy-nazwa" data-kol="nazwa" aria-expanded="{{ "true" if open else "false" }}">{{ p.name }}</button>
+    <div class="materialy-podpis">
+      {%- if p.kind != "materiał" %}<span class="badge">{{ p.kind }}</span> {% endif %}
+      {%- if not p.in_scope %}<span class="badge">poza zakresem</span> {% endif %}
+      {{- [p.floor, p.room]|select|join(", ") }}</div>
+  </td>
+  <td role="cell" class="number materialy-ilosc" data-label="Ilość">
+    <span class="materialy-pole"><input type="text" inputmode="decimal" autocomplete="off" data-kol="ilosc" value="{{ p.quantity|liczba if p.quantity is not none }}" aria-label="Ilość, {{ p.unit }}: {{ p.name }}"{% if p.entered is not none %} class="materialy-reczna"{% endif %}> <span class="materialy-jednostka">{{ p.unit }}</span></span>
+    {% if p.entered is not none and p.calculated is not none %}
+    <div class="materialy-podpis">program: {{ p.calculated|liczba }} {{ p.unit }} <button type="button" class="materialy-maly" data-przywroc aria-label="Przywróć ilość programu: {{ p.name }}">Przywróć</button></div>
+    {% endif %}
+  </td>
+  <td role="cell" class="number materialy-zapas" data-label="Zapas">
+    <span class="materialy-pole"><input type="text" inputmode="decimal" autocomplete="off" data-kol="zapas" value="{{ p.waste|liczba if p.waste is not none }}" placeholder="{{ row.waste|liczba }}" aria-label="Zapas w procentach: {{ p.name }}"> <span class="materialy-jednostka">%</span></span>
+  </td>
+  <td role="cell" class="number materialy-razem" data-label="Razem">{% if row.total is not none %}{{ row.total|liczba }} {{ p.unit }}{% else %}–{% endif %}</td>
+  <td role="cell" class="materialy-skad" data-label="Skąd">
+    {% if p.quantity is none %}{{ ui.badge("brak ilości", "bad") }}
+    {% else %}{{ ui.badge(row.certainty, {"szacunek": "warning", "wpisane ręcznie": ""}.get(row.certainty, "good")) }}{% endif %}
+    {% if place %}<a class="materialy-rysunek" href="{{ source_address(place, investment.id) }}" aria-label="Pokaż na rysunku: {{ p.name }}{% if p.room %}, {{ p.room }}{% endif %}">Na rysunku</a>{% endif %}
+  </td>
+  <td role="cell" class="materialy-produkt" data-label="Produkt i cena">
+    <div class="materialy-tresc">
+    {% if row.product %}<div>{{ row.product.name }}</div>
+    <div class="materialy-podpis">{% if row.price %}{{ row.price.net|kwota }} za {{ row.product.unit }}{% else %}brak ceny{% endif %}{% if not row.approved_by %}, do zatwierdzenia{% endif %}</div>{% endif %}
+    <div class="materialy-panele" role="group" aria-label="{{ p.name }}">{{ ui.panels("pozycja", investment.id, p.id) }}</div>
+    </div>
+  </td>
+</tr>
+{%- endmacro %}
+
+{# Pola opisu, wspólne dla dodawania i poprawiania własnej pozycji. #}
+{% macro description(prefix, categories, kinds, position=none) -%}
+{{ ui.field("nazwa", "Nazwa", position.name if position, id=prefix ~ "nazwa", required=true, maxlength=200, autocomplete="off", list="materialy-stawki") }}
+<div class="row">
+  {{ ui.select("rodzaj", "Rodzaj", kinds, position.kind.value if position else "materiał", id=prefix ~ "rodzaj") }}
+  {{ ui.select("kategoria", "Kategoria", categories, position.category.value if position else "", id=prefix ~ "kategoria") }}
+</div>
+<div class="row">
+  {% if caller %}{{ caller() }}{% endif %}
+  {{ ui.field("jednostka", "Jednostka", position.unit if position else "szt.", id=prefix ~ "jednostka", required=true, maxlength=200, list="materialy-jednostki", autocomplete="off") }}
+</div>
+<div class="row">
+  {{ ui.field("pomieszczenie", "Pomieszczenie", position.room if position, id=prefix ~ "pomieszczenie", maxlength=200, autocomplete="off") }}
+  {{ ui.field("kondygnacja", "Kondygnacja", position.floor if position, id=prefix ~ "kondygnacja", maxlength=200, autocomplete="off") }}
+</div>
+{%- endmacro %}

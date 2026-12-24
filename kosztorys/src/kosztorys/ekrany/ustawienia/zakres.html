@@ -1,0 +1,37 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "ustawienia/formularz.html" as f %}
+{% block title %}{{ "Zakres: " ~ scope.name if scope else "Nowy typowy zakres" }}{% endblock %}
+{% block body %}
+{{ f.back(layout) }}
+{% if unchanged %}{{ ui.message("Nic się nie zmieniło, więc nie ma czego zapisać.") }}{% endif %}
+{% if errors.choices %}{{ ui.message(errors.choices, "error") }}{% elif errors %}{{ ui.message("Popraw zaznaczone pola.", "error") }}{% endif %}
+{% set url = "/ustawienia/zakresy/" ~ scope.id if scope else "/ustawienia/nowy-zakres" %}
+{% set who = [("", "Nie dotyczy")] %}{% for p in performers %}{% set _ = who.append((p, p)) %}{% endfor %}
+{{ f.start(layout, url) }}
+  {% if scope %}{{ f.version(values) }}{% endif %}
+  {{ ui.field("name", "Nazwa", values.name, error=errors.name, autofocus=(errors|list|first == "name") or none, help="Na przykład: sam wod-kan.", required=true, maxlength=200, autocomplete="off") }}
+  <p>Kto wykonuje poszczególne prace?</p>
+  {% for category, names in parts.items() %}
+  <fieldset class="ustawienia-grupa">
+    <legend>{{ category.label }}</legend>
+    {% for part, field in names.items() %}{{ ui.select(field, part, who, values[field]) }}{% endfor %}
+  </fieldset>
+  {% endfor %}
+  <details class="ustawienia-grupa"{% if values.new_part %} open{% endif %}>
+    <summary>Dodaj część, której nie ma na liście</summary>
+    {{ ui.select("new_category", "Rodzaj prac", categories, values.new_category) }}
+    {{ ui.field("new_part", "Nazwa części", values.new_part, error=errors.new_part, autofocus=(errors|list|first == "new_part") or none, help="Na przykład: wylewka.", maxlength=200, autocomplete="off") }}
+    {{ ui.select("new_performer", "Kto wykonuje", performers, values.new_performer) }}
+  </details>
+  {{ ui.button("Zapisz" if scope else "Dodaj zakres") }}
+</form>
+{% if scope %}
+<div class="ustawienia-usun">
+{{ f.start(layout, url ~ "/usun") }}
+  {{ f.version(values) }}
+  {{ ui.button("Usuń zakres", "danger") }}
+</form>
+</div>
+{% endif %}
+{% endblock %}

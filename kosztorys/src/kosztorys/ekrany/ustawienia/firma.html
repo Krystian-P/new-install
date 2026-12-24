@@ -1,0 +1,17 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "ustawienia/formularz.html" as f %}
+{% block title %}Dane firmy{% endblock %}
+{% block body %}
+{{ f.back(layout) }}
+{% if unchanged %}{{ ui.message("Nic się nie zmieniło, więc nie ma czego zapisać.") }}{% endif %}
+{{ f.start(layout, "/ustawienia/firma") }}
+  {{ f.version(values) }}
+  {{ ui.field("name", "Nazwa firmy", values.name, error=errors.name, autofocus=(errors|list|first == "name") or none, required=true, maxlength=200, autocomplete="organization") }}
+  {{ ui.field("nip", "NIP", values.nip, error=errors.nip, autofocus=(errors|list|first == "nip") or none, inputmode="numeric", maxlength=20, autocomplete="off") }}
+  {{ ui.field("address", "Adres", values.address, error=errors.address, autofocus=(errors|list|first == "address") or none, maxlength=200, autocomplete="off") }}
+  {{ ui.field("phone", "Telefon", values.phone, "tel", error=errors.phone, autofocus=(errors|list|first == "phone") or none, maxlength=200, autocomplete="off") }}
+  {{ ui.field("email", "E-mail", values.email, "email", error=errors.email, autofocus=(errors|list|first == "email") or none, maxlength=200, autocomplete="off") }}
+  {{ ui.button("Zapisz") }}
+</form>
+{% endblock %}

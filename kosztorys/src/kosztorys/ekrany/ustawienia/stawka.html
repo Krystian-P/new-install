@@ -1,0 +1,27 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "ustawienia/formularz.html" as f %}
+{% block title %}{{ "Stawka: " ~ rate.name if rate else "Nowa stawka" }}{% endblock %}
+{% block body %}
+{{ f.back(layout) }}
+{% if unchanged %}{{ ui.message("Nic się nie zmieniło, więc nie ma czego zapisać.") }}{% endif %}
+{% set url = "/ustawienia/stawki/" ~ rate.id if rate else "/ustawienia/nowa-stawka" %}
+{{ f.start(layout, url) }}
+  {% if rate %}{{ f.version(values) }}{% endif %}
+  {{ ui.field("name", "Nazwa", values.name, error=errors.name, autofocus=(errors|list|first == "name") or none, help="Na przykład: monter albo minikoparka.", required=true, maxlength=200, autocomplete="off") }}
+  {{ ui.select("kind", "Rodzaj", kinds.items()|list, values.kind, error=errors.kind) }}
+  <div class="ustawienia-para">
+    {{ ui.field("price", "Stawka netto", values.price, unit="zł", error=errors.price, autofocus=(errors|list|first == "price") or none, required=true, inputmode="decimal", autocomplete="off") }}
+    {{ ui.select("unit", "Za jednostkę", units, values.unit, error=errors.unit) }}
+  </div>
+  {{ ui.button("Zapisz" if rate else "Dodaj stawkę") }}
+</form>
+{% if rate %}
+<div class="ustawienia-usun">
+{{ f.start(layout, url ~ "/usun") }}
+  {{ f.version(values) }}
+  {{ ui.button("Usuń stawkę", "danger") }}
+</form>
+</div>
+{% endif %}
+{% endblock %}

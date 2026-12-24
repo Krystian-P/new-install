@@ -1,0 +1,23 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "katalog/klocki.html" as own %}
+{% block title %}Rabat: {{ supplier }}{% endblock %}
+{% block body %}
+{% set makers = [("", "Wszyscy producenci")] %}
+{% for name, count, span in producers if name %}{% set _ = makers.append((name, name)) %}{% endfor %}
+<form {{ own.form_target(layout, "/katalog/rabat?" ~ {"dostawca": supplier}|urlencode) }}>
+  {{ ui.field("discount", "Rabat firmy", values.discount, error=errors.discount, unit="%", inputmode="decimal") }}
+  {{ ui.select("producer", "Producent", makers, values.producer) }}
+  {{ ui.select("category", "Kategoria", [("", "Wszystkie kategorie")] + categories, values.category) }}
+  <fieldset class="katalog-origins"{% if errors.origins %} aria-describedby="origins-opis"{% endif %}>
+    <legend>Które ceny zmienić</legend>
+    {% for origin, count in origins %}{{ ui.checkbox("origins", (origin or "nie podano, skąd") ~ " (" ~ count|liczba ~ ")", origin in values.origins, origin, id="origins-" ~ loop.index) }}{% endfor %}
+    <p class="note" id="origins-opis">{% if errors.origins %}<span class="error">{{ errors.origins }}</span> {% endif %}Nie zaznaczaj cen, które są już po rabacie, na przykład z faktury.</p>
+  </fieldset>
+  <p class="note">Zmienią się ceny, które są już w katalogu. Nowy cennik przejmie ich rabat, ale produktom, których wcześniej nie było, trzeba go wpisać. Przy kilku tysiącach cen zapis trwa do kilkunastu sekund.</p>
+  <div class="row">{{ ui.button("Zapisz rabat") }}{% if layout != "panel.html" %}{{ ui.link_button("Anuluj", "/katalog/ceny") }}{% endif %}</div>
+</form>
+{% set cells = [] %}
+{% for name, count, span in producers %}{% set _ = cells.append([name or "bez producenta", own.discounts(span), count|liczba]) %}{% endfor %}
+{{ ui.table("Obecne rabaty", ["Producent", ("Rabat", "number"), ("Ceny", "number")], cells) }}
+{% endblock %}

@@ -1,0 +1,50 @@
+{% import "ui.html" as ui %}
+
+{% macro issue_item(issue, investment=none, addressee=none) -%}
+<li>
+  <span class="pulpit-glowne"><a href="{{ address(issue) }}">{{ issue.title }}</a>
+  {% if investment %}<span class="pulpit-opis">{{ investment.name }}</span>{% endif %}
+  {% if addressee %}<span class="pulpit-opis">Do: {{ addressee.name }}</span>{% endif %}</span>
+  {{ ui.badge(issue.status, "warning" if issue.status == "nowa" else "") }}
+</li>
+{%- endmacro %}
+
+{# Każda inwestycja prowadzi do pierwszej pozycji z tą ceną. #}
+{% macro price_item(item, plural, places=none) -%}
+<li>
+  <span class="pulpit-glowne">{{ item.product.name if item.product else item.places[0].positions[0].name }}
+  <span class="pulpit-opis">{{ item.price.supplier }}, cena z {{ item.price.valid_on|dzien }}</span>
+  {% for place in item.places[:places] %}
+  <span class="pulpit-miejsce"><a href="{{ address(place.positions[0]) }}">{{ place.investment.name }}</a>
+  {%- if place.positions|length > 1 %} <span class="muted">({{ plural(place.positions|length, "pozycja", "pozycje", "pozycji") }})</span>{% endif %}</span>
+  {% endfor %}
+  {% if places and item.places|length > places %}<span class="pulpit-opis">i jeszcze {{ plural(item.places|length - places, "inwestycja", "inwestycje", "inwestycji") }}</span>{% endif %}</span>
+</li>
+{%- endmacro %}
+
+{% macro due(row) -%}
+{% set day, left = row.investment.offer_due, row.days_left -%}
+{% if not day %}<span class="pulpit-brak">–</span>{% else %}{{ day|dzien }}
+{%- if left is not none and left < 0 %} {{ ui.badge("po terminie", "bad") }}
+{%- elif left == 0 %} {{ ui.badge("dzisiaj", "warning") }}
+{%- elif left == 1 %} {{ ui.badge("jutro", "warning") }}
+{%- elif left is not none and left <= 7 %} {{ ui.badge("za " ~ left ~ " dni", "warning") }}
+{%- endif %}{% endif %}
+{%- endmacro %}
+
+{% macro status(value) -%}
+{{ ui.badge(value, {"wygrana": "good", "przegrana": "bad"}.get(value.value, "")) }}
+{%- endmacro %}
+
+{% macro name(row) -%}
+<a class="pulpit-nazwa" href="{{ address(row.investment) }}">{{ row.investment.name }}</a>
+{%- set facts = [row.client.name if row.client else "", row.investment.address]|select|join(", ") %}
+{%- if facts %}<span class="pulpit-opis">{{ facts }}</span>{% endif %}
+{%- endmacro %}
+
+{# Jedna sprawa otwiera się od razu, a przy kilku najpierw widać, które to. #}
+{% macro issues(row, plural) -%}
+{% set count = row.issues|length -%}
+{% if not count %}<span class="pulpit-brak">–</span>
+{%- else %}<a href="{{ address(row.issues[0]) if count == 1 else "/pulpit/sprawy#inwestycja-" ~ row.investment.id }}">{{ plural(count, "sprawa", "sprawy", "spraw") }}</a>{% endif %}
+{%- endmacro %}

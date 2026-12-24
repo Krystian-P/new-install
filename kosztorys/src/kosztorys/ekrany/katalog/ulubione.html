@@ -1,0 +1,13 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "katalog/klocki.html" as own %}
+{% block title %}Ulubieni producenci i systemy{% endblock %}
+{% block body %}
+<p><a href="/katalog">Wróć do katalogu</a></p>
+<p>Ulubione są wspólne dla całej firmy. W katalogu można pokazać tylko je.</p>
+{% for kind, title in [("producent", "Producenci"), ("system", "Systemy")] %}
+<h2 class="katalog-heading">{{ title }}</h2>
+{% if names[kind] %}<div class="row">{% for name in names[kind] %}{{ own.favourite(kind, name, name in favourites[kind]) }}{% endfor %}</div>
+{% else %}<p class="muted">Żaden produkt w katalogu nie ma jeszcze podanego {{ "producenta" if kind == "producent" else "systemu" }}.</p>{% endif %}
+{% endfor %}
+{% endblock %}
