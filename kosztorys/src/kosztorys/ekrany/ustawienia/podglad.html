@@ -1,0 +1,31 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "ustawienia/formularz.html" as f %}
+{% block title %}Sprawdź przed zapisem{% endblock %}
+{% block body %}
+<ul class="list">
+  {% for label, before, after in changes %}
+  <li><b>{{ label }}</b> <span>{{ before }} → {{ after }}</span></li>
+  {% endfor %}
+</ul>
+{% if affected %}
+<h3>Zmiana dotyczy otwartych inwestycji ({{ affected|length }})</h3>
+<ul class="list">
+  {% for item in affected %}
+  <li><b>{{ item.investment.name }}</b> {{ ui.badge(item.investment.status) }} <span class="muted">pozycji: {{ item.positions }}</span></li>
+  {% endfor %}
+</ul>
+{% else %}
+{{ ui.message("Ta zmiana nie dotyczy żadnej pozycji w otwartych inwestycjach.") }}
+{% endif %}
+<p>Wydane oferty się nie zmienią. Inwestycje wygrane i przegrane pomijamy.</p>
+{{ f.start(layout, request.url.path) }}
+  {% for name, value in hidden.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  <div class="row">
+    <button class="button primary" name="krok" value="zapisz" autofocus>Zapisz zmianę</button>
+    {% if can_edit %}<button class="button secondary" name="krok" value="popraw">Wróć i popraw</button>
+    {% elif layout == "panel.html" %}<button class="button secondary" type="button" data-close>Anuluj</button>
+    {% else %}{{ ui.link_button("Anuluj", "/ustawienia") }}{% endif %}
+  </div>
+</form>
+{% endblock %}
