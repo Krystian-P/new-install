@@ -17,6 +17,7 @@ dependencies = [
     "pydantic>=2.7",
     "pypdfium2>=5",
     "python-multipart>=0.0.18",
+    "reportlab>=4.2",
     "tzdata",
     "uvicorn>=0.30",
 ]

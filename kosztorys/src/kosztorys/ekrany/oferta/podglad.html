@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Oferta nr {{ document.number }}</title>
+<script>try { const m = localStorage.getItem("motyw"); if (m) document.documentElement.dataset.motyw = m } catch {}</script>
+<link rel="stylesheet" href="{{ static("/static/rdzen.css") }}">
+<link rel="stylesheet" href="{{ static("/static/ekrany/oferta/styl.css") }}">
+</head>
+<body>
+{% import "ui.html" as ui %}
+<nav class="oferta-pasek" aria-label="Podgląd oferty">
+  {{ ui.link_button("Wróć", back) }}
+  {{ ui.link_button("Pobierz PDF", file, "primary") }}
+</nav>
+<main class="oferta-kartka">
+  <h1>Oferta nr {{ document.number }}</h1>
+  {% if document.name %}<p>{{ document.name }}</p>{% endif %}
+  <p>{% if document.draft %}Wersja robocza. To jeszcze nie jest oferta.{% else %}Data wydania: {{ document.issued_on|dzien }}{% endif %}</p>
+  <div class="oferta-strony">
+    {% for title, party in (("Wykonawca", document.seller), ("Klient", document.buyer)) %}
+    <section>
+      <h2>{{ title }}</h2>
+      <p><b>{{ party.name or "nie podano" }}</b></p>
+      {% if party.address %}<p>{{ party.address }}</p>{% endif %}
+      {% if party.nip %}<p>NIP: {{ party.nip }}</p>{% endif %}
+      {% if party.phone %}<p>{{ party.phone }}</p>{% endif %}
+      {% if party.email %}<p>{{ party.email }}</p>{% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  <h2>Inwestycja</h2>
+  <p>{{ document.investment_name }}{% if document.investment_address %}<br>{{ document.investment_address }}{% endif %}</p>
+
+  {% if document.groups %}
+  <h2>Wycena</h2>
+  {% if document.groups[0].lines %}
+  {% for group in document.groups %}
+  {% set rows = [] %}
+  {% for line in group.lines %}{% set _ = rows.append([line.name, line.quantity|liczba(3) ~ " " ~ line.unit, line.price|kwota, line.vat|liczba ~ "%", line.net|kwota]) %}{% endfor %}
+  {{ ui.table(group.name ~ ": " ~ group.net|kwota ~ " netto", ["Nazwa", ("Ilość", "number"), ("Cena netto", "number"), ("VAT", "number"), ("Wartość netto", "number")], rows) }}
+  {% endfor %}
+  {% else %}
+  {% set rows = [] %}
+  {% for group in document.groups %}{% set _ = rows.append([group.name, group.net|kwota]) %}{% endfor %}
+  {{ ui.table("Zakres prac", ["Kategoria", ("Wartość netto", "number")], rows) }}
+  {% endif %}
+  {% endif %}
+
+  {% set rows = [] %}
+  {% for row in document.totals.rows %}{% set _ = rows.append([row.rate|liczba ~ "%", row.net|kwota, row.vat|kwota, row.gross|kwota]) %}{% endfor %}
+  {% set _ = rows.append(["Razem", document.totals.net|kwota, document.totals.vat|kwota, document.totals.gross|kwota]) %}
+  {{ ui.table("Podsumowanie", ["Stawka VAT", ("Netto", "number"), ("VAT", "number"), ("Brutto", "number")], rows) }}
+  <p class="oferta-razem">Wartość oferty brutto: {{ document.totals.gross|kwota }}</p>
+
+  {% if document.exclusions %}
+  <h2>Oferta nie obejmuje</h2>
+  <ul>{% for name in document.exclusions %}<li>{{ name }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if document.terms %}
+  <h2>Warunki</h2>
+  <p class="oferta-warunki">{{ document.terms }}</p>
+  {% endif %}
+</main>
+</body>
+</html>
