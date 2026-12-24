@@ -5,7 +5,8 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
-from kosztorys.contracts import CompanySettings, Match, Offer, Position, PositionKind, Price
+from kosztorys.contracts import CompanySettings, Match, Offer, Position, Price
+from kosztorys.rules import rounded, waste_percent
 from kosztorys.ui import number
 
 from .stan import State
@@ -35,7 +36,7 @@ class Line:
             return Decimal(0)
         if self.quantity is None or self.price is None:
             return None
-        exact = self.quantity * (100 + self.waste) / 100 * self.price
+        exact = rounded(self.quantity * (100 + self.waste) / 100, self.unit) * self.price
         return exact.quantize(GROSZ, ROUND_HALF_UP)
 
 
@@ -130,14 +131,10 @@ def estimate(state: State) -> Lines:
             continue
         match = state.get((Match, id))
         price = match and match.price_id and state.get((Price, match.price_id))
-        waste = item.waste
-        if waste is None:  # Zapas firmy dotyczy materiału, a nie godzin pracy.
-            material = item.kind is PositionKind.MATERIAL
-            waste = settings.waste.get(item.category, Decimal(0)) if material else Decimal(0)
         lines[id] = Line(
             name=item.name, unit=item.unit, quantity=item.quantity,
             price=price.net if price else None, place=item.room or item.category.label,
-            waste=waste, product=match.product_id if match else None, counted=item.in_scope,
+            waste=waste_percent(item, settings), product=match.product_id if match else None, counted=item.in_scope,
         )
     return lines
 

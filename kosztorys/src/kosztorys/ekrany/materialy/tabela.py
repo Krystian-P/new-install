@@ -3,7 +3,7 @@
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from kosztorys.contracts import (
     Category,
@@ -16,8 +16,8 @@ from kosztorys.contracts import (
     Product,
 )
 from kosztorys.repository import Repository
+from kosztorys.rules import rounded, waste_percent
 
-PIECES = {"szt.", "szt", "kpl.", "kpl"}
 GROUPINGS = {"kategoria": "Kategorie", "pomieszczenie": "Pomieszczenia", "kondygnacja": "Kondygnacje"}
 FILTERS = {
     "": "Wszystkie pozycje",
@@ -87,24 +87,6 @@ class Group:
     rows: list[Row]
 
 
-def rounded(value: Decimal, unit: str) -> Decimal:
-    """Sztuki w górę do całych, reszta do dwóch miejsc."""
-    if unit in PIECES:
-        return value.to_integral_value(ROUND_CEILING)
-    return value.quantize(Decimal("0.01"), ROUND_HALF_UP)
-
-
-def company_waste(position: Position, settings: CompanySettings) -> Decimal:
-    """Zapas z ustawień firmy.
-
-    Dotyczy materiałów na metry, litry i tym podobne. Inaczej jedna pompa ciepła
-    z zapasem 5% zmieniłaby się w dwie.
-    """
-    if position.kind is not PositionKind.MATERIAL or position.unit in PIECES:
-        return Decimal(0)
-    return settings.waste.get(position.category, Decimal(0))
-
-
 def make_rows(data: Repository, investment_id: int, positions: Iterable[Position]) -> list[Row]:
     settings = data.get(CompanySettings, "firma") or CompanySettings()
     matches = {m.position_id: m for m in data.all(Match, investment_id)}
@@ -115,7 +97,7 @@ def make_rows(data: Repository, investment_id: int, positions: Iterable[Position
         match = matches.get(p.id)
         rows.append(Row(
             position=p,
-            waste=company_waste(p, settings) if p.waste is None else p.waste,
+            waste=waste_percent(p, settings),
             product=products.get(match.product_id) if match else None,
             price=prices.get(match.price_id) if match else None,
             approved_by=match.approved_by if match else None,

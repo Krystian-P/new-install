@@ -23,7 +23,7 @@ from kosztorys.contracts import (
     Position,
 )
 from kosztorys.ekrany.rysunki import podglad
-from kosztorys.repository import Conflict, Delete, Repository, Save, Update
+from kosztorys.repository import Conflict, Delete, Repository, Save, Unchanged, Update
 from kosztorys.storage import StorageError
 from kosztorys.ui import (
     CurrentInvestment,
@@ -526,7 +526,12 @@ def edit(
     fields = {k: v for k, v in fields.items() if v != getattr(element, k)}
     if not fields:
         raise Conflict("Nic nie zostało zmienione.")
-    event = data.change(user, f"Poprawiono na rysunku: {_title(element)}", Update(element, **fields))
+    # Po tych nazwach ponowny odczyt pozna, czego nie może nadpisać.
+    corrected = tuple(dict.fromkeys([*element.corrected, *fields]))
+    event = data.change(
+        user, f"Poprawiono na rysunku: {_title(element)}",
+        Unchanged(element), Update(element, **fields, corrected=corrected),
+    )
     return changed(request, event, address(element))
 
 

@@ -15,9 +15,20 @@ from kosztorys.contracts import (
     ScopeEntry,
 )
 
-PIECES = {"szt.", "szt", "kpl.", "kpl"}
 WHOLE = "Całość"  # wpis o całej kategorii; wpis o części ma pierwszeństwo
 PRICE_AGE_RULE, DEFAULT_PRICE_AGE = "waznosc-ceny", 90  # dni
+
+
+def is_pieces(unit: str) -> bool:
+    """Sztuki i komplety, także zapisane jako „Szt” albo „kpl.”."""
+    return unit.strip().casefold().rstrip(".") in ("szt", "kpl")
+
+
+def rounded(value: Decimal, unit: str) -> Decimal:
+    """Sztuki w górę do całych, reszta do dwóch miejsc."""
+    if is_pieces(unit):
+        return value.to_integral_value(ROUND_CEILING)
+    return value.quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
 def waste_percent(position: Position, settings: CompanySettings) -> Decimal:
@@ -29,7 +40,7 @@ def waste_percent(position: Position, settings: CompanySettings) -> Decimal:
     """
     if position.waste is not None:
         return position.waste
-    if position.kind is not PositionKind.MATERIAL or position.unit in PIECES:
+    if position.kind is not PositionKind.MATERIAL or is_pieces(position.unit):
         return Decimal(0)
     return settings.waste.get(position.category, Decimal(0))
 
@@ -41,10 +52,7 @@ def quantity_with_waste(position: Position, settings: CompanySettings) -> Decima
     """
     if position.quantity is None:
         return None
-    value = position.quantity * (100 + waste_percent(position, settings)) / 100
-    if position.unit in PIECES:
-        return value.to_integral_value(ROUND_CEILING)
-    return value.quantize(Decimal("0.01"), ROUND_HALF_UP)
+    return rounded(position.quantity * (100 + waste_percent(position, settings)) / 100, position.unit)
 
 
 def price_max_age(settings: CompanySettings) -> int:

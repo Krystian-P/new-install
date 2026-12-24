@@ -43,6 +43,7 @@ from kosztorys.ekrany.oferta.magazyn import (
     store_for,
 )
 from kosztorys.repository import Conflict, Delete, Repository, Save, Update
+from kosztorys.rules import Scope, quantity_with_waste
 from kosztorys.ui import WARSAW, CurrentInvestment, Data, Place, Screen, User, changed, number, page
 
 screen = Screen("Oferta", Place.TAB, order=60)
@@ -163,7 +164,7 @@ class Desk:
         self.settings = data.get(CompanySettings, "firma") or CompanySettings()
         self.positions = data.all(Position, investment.id)
         self.entries = data.all(ScopeEntry, investment.id)
-        self.scope = wycena.Scope(self.entries, self.positions)
+        self.scope = Scope(self.entries, self.positions)
         self.live = wycena.purchase_costs(
             self.positions, data.all(Match, investment.id), data.all(Product),
             data.all(Price), self.settings,
@@ -180,7 +181,7 @@ class Desk:
         extras, issued = self.store.extras(self.investment.id), self.store.issued(self.investment.id)
         live = {
             p.id: wycena.Purchase(
-                cost=self.live.get(p.id), quantity=wycena.quantity_with_waste(p, self.settings.waste)
+                cost=self.live.get(p.id), quantity=quantity_with_waste(p, self.settings) or Decimal(0)
             )
             for p in self.positions
         }
@@ -209,7 +210,7 @@ class Desk:
 
     def rebuilt(self, view: View) -> wycena.Draft:
         return wycena.rebuild(
-            self.positions, self.scope, self.settings.waste, self.live,
+            self.positions, self.scope, self.settings, self.live,
             self.margins(view.offer), view.draft,
         )
 
@@ -256,7 +257,7 @@ class Desk:
     def problems(self, view: View) -> list[str]:
         """Co sprawdzić przed wydaniem. Nic z tego nie blokuje pracy."""
         without_quantity = sum(self.scope.includes(p) and not p.quantity for p in self.positions)
-        left_out = sum(not p.in_scope and not self.scope.by_others(p) for p in self.positions)
+        left_out = sum(not p.in_scope and self.scope.covers(p.category, p.part) for p in self.positions)
         unknown = [e for e in self.entries if e.performer is Performer.UNKNOWN]
         free = sum(line.price == 0 for line in view.offer.lines)
         copy = self.as_issued(view)
@@ -357,7 +358,7 @@ def create(desk: OneDesk, z: Text = "", name: Text = ""):
     purchases = source.draft.purchases if source else {}
     if source is None:
         first = wycena.rebuild(
-            desk.positions, desk.scope, desk.settings.waste, desk.live, offer.margins
+            desk.positions, desk.scope, desk.settings, desk.live, offer.margins
         )
         offer, purchases = offer.model_copy(update={"lines": first.lines}), first.purchases
     desk.store.remember(

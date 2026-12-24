@@ -18,8 +18,10 @@ from kosztorys.contracts import (
     IssueStatus,
     Match,
     Option,
+    Performer,
     Position,
     Price,
+    ScopeEntry,
 )
 from kosztorys.ekrany.sprawy import decyzje, wycinki
 from kosztorys.repository import Save, Update, Who
@@ -126,6 +128,19 @@ def test_comparison_shows_cost_with_waste(repo):
     assert decyzje.compare(repo, repo.get(Issue, "d", BIG)).differences == (None, None)
 
 
+def test_comparison_adds_no_company_waste_to_pieces(repo):
+    pump = Position(
+        id="pompa", investment_id=BIG, category=Category.HEATING, name="Pompa", unit="szt.",
+        calculated=Decimal(1), certainty=Certainty.CALCULATED,
+    )
+    repo.change(
+        WHO, "x", Save(pump), Save(issue("p", option("jedna"), option("dwie", pompa=2))),
+        Save(Match(id="pompa", investment_id=BIG, product_id="rozdzielacz-8", price_id="cena-4")),
+    )
+    result = decyzje.compare(repo, repo.get(Issue, "p", BIG))
+    assert result.differences == (0, 720)
+
+
 def test_out_of_scope_position_costs_nothing(repo):
     result = decyzje.compare(repo, repo.get(Issue, "grubosc-wylewki", BIG))
     assert not result.rows[0].position.in_scope
@@ -200,7 +215,17 @@ def test_cutout_shows_place_from_engine(rotate, place, tmp_path):
 
 @needs_database
 def test_list_and_address_of_issue(sample):  # noqa: F811
+    # Wylewkę robi ktoś inny, więc sprawa o nią nie czeka na firmę.
     page = sample.get(ROOT).text
+    assert "Poza naszym zakresem (1)" in page and "62 mm albo 46 mm" not in page
+    assert "Dwie różne grubości wylewki" not in sample.get("/").text
+    data = app.state.data
+    screed = next(e for e in data.all(ScopeEntry, BIG) if e.part == "Wylewka")
+    position = data.get(Position, "ogrzewanie.29", BIG)
+    data.change(WHO, "x", Update(screed, performer=Performer.US), Update(position, in_scope=True))
+    assert "Dwie różne grubości wylewki" in sample.get("/").text
+    page = sample.get(ROOT).text
+    assert "Poza naszym zakresem" not in page
     assert "Dwie różne grubości wylewki" in page and "62 mm albo 46 mm" in page
     assert f'{ROOT}/sprawa/grubosc-wylewki" data-panel' in page
     whole = sample.get(f"{ROOT}?sprawa=grubosc-wylewki").text

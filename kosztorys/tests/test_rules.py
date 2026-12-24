@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -44,6 +45,25 @@ def test_waste():
     assert bought(category=Category.SEWAGE) == 100
     assert bought(calculated=None) is None
     assert bought(entered=Decimal("10.01")) == Decimal("10.51")
+
+
+def test_screens_agree_on_waste():
+    """Materiały, Dobór i Historia liczą tę samą ilość do kupienia."""
+    from kosztorys.contracts import Investment
+    from kosztorys.ekrany.dobor.logika import Work
+    from kosztorys.ekrany.historia.roznice import estimate
+    from kosztorys.ekrany.materialy.tabela import make_rows
+    from kosztorys.sample import SampleRepository
+
+    data = SampleRepository()
+    settings = data.get(CompanySettings, "firma")
+    positions = [p for p in data.all(Position, 1) if p.kind is PositionKind.MATERIAL]
+    work = Work(data, data.get(Investment, 1), date(2026, 12, 24))
+    lines = estimate({(type(i), i.id): i for i in (*positions, settings)})
+    for row in make_rows(data, 1, positions):
+        expected = quantity_with_waste(row.position, settings)
+        line = replace(lines[row.position.id], price=Decimal(1), counted=True)
+        assert (row.total, work.need(row.position), line.value) == (expected,) * 3
 
 
 def test_price_age():

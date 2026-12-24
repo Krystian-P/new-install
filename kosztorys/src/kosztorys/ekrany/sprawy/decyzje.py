@@ -16,9 +16,11 @@ from kosztorys.contracts import (
     Option,
     Position,
     Price,
+    ScopeEntry,
     Source,
 )
 from kosztorys.repository import Repository, Update
+from kosztorys.rules import Scope, quantity_with_waste
 
 
 def is_open(issue: Issue) -> bool:
@@ -120,48 +122,43 @@ def _outcome(issue: Issue, option: Option, position: Position) -> Decimal | None
     return getattr(position, _field(issue))
 
 
-def _unit_costs(data: Repository, positions: list[Position]) -> dict[str, Decimal]:
-    """Koszt zakupu jednostki z zapasem dla pozycji, które mają dobraną cenę."""
+def _prices(data: Repository, positions: list[Position]) -> dict[str, Decimal]:
+    """Cena zakupu jednostki dla pozycji, które mają dobraną cenę."""
     if not positions:
         return {}
-    settings = data.get(CompanySettings, "firma") or CompanySettings()
-    prices = {p.id: p for p in data.all(Price)}
-    matches = {m.position_id: m for m in data.all(Match, positions[0].investment_id)}
-    costs = {}
-    for position in positions:
-        match = matches.get(position.id)
-        price = match and prices.get(match.price_id)
-        if price:
-            waste = settings.waste.get(position.category, Decimal(0)) if position.waste is None else position.waste
-            costs[position.id] = price.net * (100 + waste) / 100
-    return costs
+    ids = [p.id for p in positions]
+    matches = data.all(Match, positions[0].investment_id, ids=ids)
+    prices = {p.id: p for p in data.all(Price, ids=[m.price_id for m in matches if m.price_id])}
+    return {m.position_id: prices[m.price_id].net for m in matches if m.price_id in prices}
 
 
 def compare(data: Repository, issue: Issue) -> Comparison:
     known = {p.id: p for p in data.all(Position, issue.investment_id)}
     ids = affected(issue)
     positions = [known[id] for id in ids if id in known]
-    costs, field = _unit_costs(data, positions), _field(issue)
+    prices, field = _prices(data, positions), _field(issue)
+    settings = data.get(CompanySettings, "firma") or CompanySettings()
+    scope = Scope(data.all(ScopeEntry, issue.investment_id), known.values())
 
-    def cell(position: Position, quantity: Decimal | None) -> Cell:
-        unit = costs.get(position.id)
-        if not position.in_scope:
-            return Cell(quantity, Decimal(0))
-        return Cell(quantity, None if unit is None or quantity is None else unit * quantity)
+    def cell(position: Position) -> Cell:
+        price, bought = prices.get(position.id), quantity_with_waste(position, settings)
+        if not scope.includes(position):
+            return Cell(position.quantity, Decimal(0))
+        return Cell(position.quantity, None if price is None or bought is None else price * bought)
 
     rows = []
     for position in positions:
         after = [
-            position.model_copy(update={field: _outcome(issue, option, position)}).quantity
+            position.model_copy(update={field: _outcome(issue, option, position)})
             for option in issue.options
         ]
         rows.append(Row(
-            position, cell(position, position.quantity), tuple(cell(position, q) for q in after),
+            position, cell(position), tuple(map(cell, after)),
             overridden=field == "calculated" and position.entered is not None,
         ))
     changing = [r for r in rows if any(c.quantity != r.now.quantity for c in r.options)]
     unpriced = [r for r in changing if any(c.cost is None for c in (r.now, *r.options))]
-    priced = [r for r in changing if r not in unpriced and r.position.in_scope]
+    priced = [r for r in changing if r not in unpriced and scope.includes(r.position)]
     differences = tuple(
         sum((r.options[n].cost - r.now.cost for r in priced), Decimal(0)) if priced or not unpriced else None
         for n in range(len(issue.options))

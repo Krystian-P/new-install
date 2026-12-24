@@ -224,6 +224,7 @@ def test_correction_is_saved_and_undone(both):
     assert r.status_code == 204 and "zmiana" in json.loads(r.headers["hx-trigger"])
     after = data.get(DrawingElement, "petla-02-1", 1)
     assert (after.name, after.dimensions) == ("Pętla w salonie", {"długość [m]": 1012.5})
+    assert set(after.corrected) >= {"name", "dimensions"}
     undo_last(c)
     assert data.get(DrawingElement, "petla-02-1", 1) == before
 

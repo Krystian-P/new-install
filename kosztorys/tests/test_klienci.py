@@ -183,16 +183,17 @@ def test_card_shows_investments_offers_and_people(sample):
 
 
 @needs_database
-def test_undone_contact_does_not_break_investment(sample):
+def test_assigned_contact_stays_after_undo(sample):
     r = sample.post("/klienci/nowy", data={"name": "Pomyłka"})
     undo = re.search(r'action="(/cofnij/\d+)"', r.text)[1]
     id = contacts("Pomyłka")[0].id
     sample.post(f"/klienci/{id}/inwestycje", data={"investment_id": 3, "as_client": 1})
+    r = sample.post(undo)
+    assert r.status_code == 409 and "przypisany" in r.text
+    assert contacts("Pomyłka") and investment(3).client_id == id
+    sample.post(f"/klienci/{id}/inwestycje/3/odlacz")
     sample.post(undo)
-    assert not contacts("Pomyłka") and investment(3).client_id == id
-    assert sample.get("/inwestycje/3/klienci").status_code == 200
-    sample.post("/klienci/klient-1/inwestycje", data={"investment_id": 3, "as_client": 1})
-    assert investment(3).client_id == "klient-1"
+    assert not contacts("Pomyłka") and investment(3).client_id is None
 
 
 @needs_database

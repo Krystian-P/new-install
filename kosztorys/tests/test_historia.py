@@ -148,7 +148,7 @@ def test_restore_keeps_reading_that_did_not_exist_yet():
             element("b", 2), element("c", 3),
         )
     }
-    found = {op.id: op.fields for op in operations(state, current)}
+    found = {op.id: op.fields for op in operations(state, current) if isinstance(op, Update)}
     assert found == {2: {"floor": "Parter"}, "a": {"rejected": False}}
 
 

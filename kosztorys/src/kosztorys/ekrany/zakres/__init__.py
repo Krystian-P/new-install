@@ -29,7 +29,7 @@ from kosztorys.ekrany.zakres.zakres import (
     part_name,
     template_choices,
 )
-from kosztorys.repository import Conflict, Repository, Save, Update
+from kosztorys.repository import Conflict, Repository, Save, Unchanged, Update
 from kosztorys.ui import CurrentInvestment, Data, Panel, Screen, User, changed, page
 
 screen = Screen(
@@ -176,7 +176,8 @@ def save_template(request: Request, investment: CurrentInvestment, user: User, d
         )
     if not (saved := template_choices(choices)):
         raise Conflict("Najpierw zaznacz, kto wykonuje choć jedną część prac.")
-    templates = _templates(data)
+    settings = data.get(CompanySettings, "firma")
+    templates = settings.scope_templates if settings else ()
     old = next((t for t in templates if t.name.casefold() == name.casefold()), None)
     if old and form.get("zastap") != old.id:
         return _template_page(
@@ -187,10 +188,9 @@ def save_template(request: Request, investment: CurrentInvestment, user: User, d
         templates = tuple(new if t is old else t for t in templates)
     else:
         templates = (*templates, new)
-    settings = data.get(CompanySettings, "firma")
-    operation = (
-        Update(settings, scope_templates=templates) if settings
-        else Save(CompanySettings(scope_templates=templates))
+    operations = (
+        (Unchanged(settings), Update(settings, scope_templates=templates)) if settings
+        else (Save(CompanySettings(scope_templates=templates)),)
     )
-    event = data.change(user, f"Zapisano typowy zakres „{name}”", operation)
+    event = data.change(user, f"Zapisano typowy zakres „{name}”", *operations)
     return changed(request, event, _url(investment, choices))

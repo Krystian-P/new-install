@@ -33,7 +33,7 @@ from kosztorys.ekrany.ustawienia.zasady import (
     rules,
     version,
 )
-from kosztorys.repository import Conflict, NotFound, Repository, Save, Update, Who
+from kosztorys.repository import Conflict, NotFound, Repository, Save, Unchanged, Update, Who
 from kosztorys.ui import Data, Place, Screen, User, changed, is_htmx, money, number, page
 
 screen = Screen("Ustawienia", Place.MENU, order=40)
@@ -101,10 +101,15 @@ def _form(request: Request, template: str, values: dict, errors=None, **context)
     )
 
 
-def _store(request: Request, user: Who, data: Repository, what: str, **fields) -> Response:
-    stored = data.get(CompanySettings, "firma")
-    operation = Update(stored, **fields) if stored else Save(CompanySettings(**fields))
-    return changed(request, data.change(user, what, operation), HOME)
+def _store(
+    request: Request, user: Who, data: Repository, settings: CompanySettings, what: str, **fields
+) -> Response:
+    """`settings` to stan, z którego powstały nowe wartości."""
+    if data.get(CompanySettings, "firma"):
+        operations = Unchanged(settings), Update(settings, **fields)
+    else:
+        operations = (Save(CompanySettings(**fields)),)
+    return changed(request, data.change(user, what, *operations), HOME)
 
 
 def _preview(
@@ -158,7 +163,7 @@ def save_company(request: Request, user: User, data: Data, settings: Settings, f
     if not edited:
         return _form(request, "firma", form, unchanged=True)
     names = ", ".join(COMPANY[field] for field in edited)
-    return _store(request, user, data, f"Zmieniono dane firmy: {names}", **edited)
+    return _store(request, user, data, settings, f"Zmieniono dane firmy: {names}", **edited)
 
 
 # Stawki
@@ -199,7 +204,7 @@ def add_rate(request: Request, user: User, data: Data, settings: Settings, form:
     if rate is None:
         return _rate_form(request, form, errors)
     return _store(
-        request, user, data, f"Dodano stawkę „{rate.name}”: {_rate_text(rate)}",
+        request, user, data, settings, f"Dodano stawkę „{rate.name}”: {_rate_text(rate)}",
         rates=(*settings.rates, rate),
     )
 
@@ -226,7 +231,7 @@ def save_rate(request: Request, user: User, data: Data, settings: Settings, form
             changes.append(("Rodzaj", RATE_KINDS.get(old.kind, old.kind), RATE_KINDS[new.kind]))
         return _preview(request, data, form, changes, concerns_rates((old.kind, new.kind)))
     return _store(
-        request, user, data,
+        request, user, data, settings,
         f"Zmieniono stawkę „{old.name}” na: {new.name}, {_rate_text(new)}",
         rates=_swap(settings.rates, new),
     )
@@ -239,7 +244,7 @@ def delete_rate(request: Request, user: User, data: Data, settings: Settings, fo
         changes = [(old.name, _rate_text(old), "usunięta")]
         return _preview(request, data, form, changes, concerns_rates((old.kind,)), can_edit=False)
     return _store(
-        request, user, data, f"Usunięto stawkę „{old.name}”", rates=_without(settings.rates, old)
+        request, user, data, settings, f"Usunięto stawkę „{old.name}”", rates=_without(settings.rates, old)
     )
 
 
@@ -298,7 +303,7 @@ def save_percents(request: Request, user: User, data: Data, settings: Settings, 
         what = f"Zmieniono: {label}, z {number(before)}% na {number(after)}%"
     else:
         what = "Zmieniono narzuty i zapasy"
-    return _store(request, user, data, what, **edited)
+    return _store(request, user, data, settings, what, **edited)
 
 
 # Zasady firmy
@@ -348,7 +353,7 @@ def save_rule(request: Request, user: User, data: Data, settings: Settings, form
     if value == old.value:
         what = f"Potwierdzono zasadę „{old.name}”: {after}"
     return _store(
-        request, user, data, what,
+        request, user, data, settings, what,
         rules=_swap(settings.rules, new) if own else (*settings.rules, new),
     )
 
@@ -413,7 +418,7 @@ def add_template(request: Request, user: User, data: Data, settings: Settings, f
     if template is None:
         return _template_form(request, data, settings, form, errors)
     return _store(
-        request, user, data, f"Dodano typowy zakres „{template.name}”",
+        request, user, data, settings, f"Dodano typowy zakres „{template.name}”",
         scope_templates=(*settings.scope_templates, template),
     )
 
@@ -436,7 +441,7 @@ def save_template(request: Request, user: User, data: Data, settings: Settings, 
     if new.name == old.name and set(new.choices) == set(old.choices):
         return _template_form(request, data, settings, form, template=old, unchanged=True)
     return _store(
-        request, user, data, f"Zmieniono typowy zakres „{new.name}”",
+        request, user, data, settings, f"Zmieniono typowy zakres „{new.name}”",
         scope_templates=_swap(settings.scope_templates, new),
     )
 
@@ -445,6 +450,6 @@ def save_template(request: Request, user: User, data: Data, settings: Settings, 
 def delete_template(request: Request, user: User, data: Data, settings: Settings, form: Posted, id: str):
     old = _current(settings.scope_templates, id, form)
     return _store(
-        request, user, data, f"Usunięto typowy zakres „{old.name}”",
+        request, user, data, settings, f"Usunięto typowy zakres „{old.name}”",
         scope_templates=_without(settings.scope_templates, old),
     )
