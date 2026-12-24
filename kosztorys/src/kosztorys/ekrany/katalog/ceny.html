@@ -1,0 +1,24 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "katalog/klocki.html" as own %}
+{% block title %}Rabaty i termin cen{% endblock %}
+{% block body %}
+<p><a href="/katalog">Wróć do katalogu</a></p>
+<h2 class="katalog-heading">Rabaty u dostawców</h2>
+{% if suppliers %}
+  {% set cells = [] %}
+  {% for supplier, count, stale, span in suppliers %}
+    {% set edit %}<a class="button secondary" data-panel href="/katalog/rabat?{{ {"dostawca": supplier}|urlencode }}" aria-label="Zmień rabat: {{ supplier }}">Zmień rabat</a>{% endset %}
+    {% set old %}{% if stale %}{{ ui.badge(stale|liczba, "warning") }}{% else %}0{% endif %}{% endset %}
+    {% set _ = cells.append([supplier, own.discounts(span), count|liczba, old, edit]) %}
+  {% endfor %}
+  {{ ui.table("Najnowsze ceny każdego dostawcy", ["Dostawca", ("Rabat firmy", "number"), ("Ceny", "number"), ("W tym nieaktualne", "number"), ""], cells) }}
+{% else %}
+  {{ ui.empty("Nie ma jeszcze żadnej ceny", "Rabat można wpisać, gdy dostawca ma w katalogu ceny.") }}
+{% endif %}
+<h2 class="katalog-heading">Kiedy cena jest nieaktualna</h2>
+<form class="katalog-form" method="post" action="/katalog/ceny/termin" novalidate>
+  {{ ui.field("days", "Cena jest aktualna przez", days, unit="dni", error=errors.days, help="Starsze ceny dostają znacznik „cena nieaktualna”.", inputmode="numeric") }}
+  {{ ui.button("Zapisz termin") }}
+</form>
+{% endblock %}

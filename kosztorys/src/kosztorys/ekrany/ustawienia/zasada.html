@@ -1,0 +1,14 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "ustawienia/formularz.html" as f %}
+{% block title %}{{ rule.name }}{% endblock %}
+{% block body %}
+{{ f.back(layout) }}
+{% if unchanged %}{{ ui.message("Nic się nie zmieniło, więc nie ma czego zapisać.") }}{% endif %}
+{% if not own %}{{ ui.message("To założenie programu, a nie ustalenie firmy. Popraw je albo zapisz bez zmian, żeby je potwierdzić.", "warning") }}{% endif %}
+{{ f.start(layout, "/ustawienia/zasady/" ~ rule.id) }}
+  {{ f.version(values) }}
+  {{ ui.field("value", "Wartość", values.value, unit=rule.unit, help=known.help if known else "", error=errors.value, autofocus=(errors|list|first == "value") or none, required=true, inputmode="decimal", autocomplete="off") }}
+  {{ ui.button("Zapisz") }}
+</form>
+{% endblock %}

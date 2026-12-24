@@ -1,0 +1,63 @@
+{% import "ui.html" as ui %}
+
+{% macro status(text) -%}
+{{ ui.badge(text, {"doszło": "good", "ubyło": "bad"}[text]|default("")) }}
+{%- endmacro %}
+
+{% macro signed(amount) -%}
+{{ "+" if amount > 0 else "" }}{{ amount|kwota|replace("-", "−") }}
+{%- endmacro %}
+
+{% macro details(items) -%}
+{% if items %}<ul class="historia-pola">
+  {% for d in items %}
+  <li><span class="muted">{{ d.label }}{% if d.after is not none %}:{% endif %}</span>
+    {% if d.after is none %}zmieniono{% elif d.before is none %}{{ d.after }}{% else %}{{ d.before }} <span aria-hidden="true">→</span><span class="historia-ukryte">zmieniono na</span> <b>{{ d.after }}</b>{% endif %}</li>
+  {% endfor %}
+</ul>{% endif %}
+{%- endmacro %}
+
+{% macro changes(items) -%}
+<ul class="list historia-zmiany">
+  {% for c in items %}
+  <li>
+    <span>{{ status(c.status) }} <b>{{ c.title }}</b> <span class="muted">{{ c.kind }}</span></span>
+    {{ details(c.details) }}
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro move(before, after) -%}
+{% if before == after %}{{ after }}{% else %}{{ before }} <span aria-hidden="true">→</span><span class="historia-ukryte">zmieniono na</span> {{ after }}{% endif %}
+{%- endmacro %}
+
+{% macro _quantity(line) -%}
+{% if line.quantity is none %}nie podano{% else %}{{ line.quantity|liczba }} {{ line.unit }}{% endif %}
+{%- endmacro %}
+
+{% macro _price(line) -%}{% if line.price is none %}bez ceny{% else %}{{ line.price|kwota }}{% endif %}{%- endmacro %}
+
+{# Sumy i tabela, której różnice dodają się do różnicy w sumie. #}
+{% macro result(result, sum_label, links={}) -%}
+<dl class="facts historia-sumy" aria-label="{{ sum_label }}">
+  <div><dt>{{ sum_label }}, przed</dt><dd>{{ result.before|kwota }}</dd></div>
+  <div><dt>{{ sum_label }}, po</dt><dd>{{ result.after|kwota }}</dd></div>
+  <div><dt>Różnica</dt><dd>{{ signed(result.amount) }}</dd></div>
+</dl>
+{% if result.differences %}
+{% set rows = [] %}
+{% for d in result.differences %}
+  {% set line = d.line %}
+  {% set name %}{% if d.key in links %}<a href="{{ address(links[d.key]) }}">{{ line.name }}</a>{% else %}{{ line.name }}{% endif %}{% if line.place %}<br><span class="muted">{{ line.place }}</span>{% endif %}{% endset %}
+  {% set why %}{% if d.before is none %}{{ status("doszło") }}{% elif d.after is none %}{{ status("ubyło") }}{% endif %} {{ d.reasons|join(", ") }}{% endset %}
+  {% set a, b = d.before or line, d.after or line %}
+  {% set amount %}{% if d.priced or d.amount %}{{ signed(d.amount) }}{% else %}bez ceny{% endif %}{% endset %}
+  {% set quantity %}{{ move(_quantity(a), _quantity(b)) }}{% if line.waste %}<br><span class="muted">zapas {{ line.waste|liczba }}%</span>{% endif %}{% endset %}
+  {% set _ = rows.append([name, why, quantity, move(_price(a), _price(b)), amount]) %}
+{% endfor %}
+{{ ui.table("Skąd różnica, od największej", ["Pozycja", "Co się zmieniło", ("Ilość", "number"), ("Cena netto", "number"), ("Różnica w sumie", "number")], rows) }}
+{% else %}
+<p>Ilości i ceny są takie same.</p>
+{% endif %}
+{%- endmacro %}

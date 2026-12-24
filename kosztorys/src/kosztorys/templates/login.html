@@ -1,0 +1,11 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Kosztorys{% endblock %}
+{% block body %}
+{% if error %}{{ ui.message(error, "error") }}{% endif %}
+<form class="narrow" method="post" action="/logowanie">
+  {{ ui.field("login", "Login", autocomplete="username", required=true, maxlength=200) }}
+  {{ ui.field("password", "Hasło", type="password", autocomplete="current-password", required=true, maxlength=200) }}
+  {{ ui.button("Zaloguj") }}
+</form>
+{% endblock %}

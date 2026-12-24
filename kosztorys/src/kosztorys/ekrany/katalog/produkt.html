@@ -1,0 +1,56 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "katalog/klocki.html" as own %}
+{% block title %}{{ product.name }}{% endblock %}
+{% block body %}
+{% set base = "/katalog/produkty/" ~ product.id %}
+{% set system = product.attributes.get(SYSTEM) %}
+<p><a href="/katalog">Wróć do katalogu</a></p>
+<dl class="facts">
+  <div><dt>Kategoria</dt><dd>{{ product.category.label }}</dd></div>
+  <div><dt>Producent</dt><dd>{{ product.producer or "–" }}</dd></div>
+  <div><dt>Kod</dt><dd>{{ product.code or "–" }}</dd></div>
+  <div><dt>Wymiary i cechy</dt><dd>{{ own.features(product, SYSTEM, kind_label) }}</dd></div>
+  <div><dt>Opakowanie</dt><dd>{{ product.package|liczba(3) }} {{ product.unit }}</dd></div>
+</dl>
+{% if product.producer or system %}
+<h2 class="katalog-heading">Ulubione</h2>
+<div class="row">
+  {% if product.producer %}{{ own.favourite("producent", product.producer, product.producer in favourites.producent, product.id) }}{% endif %}
+  {% if system %}{{ own.favourite("system", system, system in favourites.system, product.id) }}{% endif %}
+</div>
+{% endif %}
+
+{% macro prices(caption, entries, compare=false) %}
+  {% set cells = [] %}
+  {% for entry in entries %}
+    {% set price = entry.price if compare else entry %}
+    {% set net %}{{ own.price(price, product.unit) }}{% if compare and loop.first and not entry.stale and entries|rejectattr("stale")|list|length > 1 %}<br>{{ ui.badge("najtaniej", "good") }}{% endif %}{% endset %}
+    {% set date %}{% if compare %}{{ own.dated(entry) }}{% else %}{{ price.valid_on|dzien }}{% endif %}{% endset %}
+    {% set edit %}<a class="button secondary" data-panel href="{{ base }}/cena?cena={{ price.id }}" aria-label="Zmień cenę: {{ price.supplier }}, {{ price.valid_on|dzien }}">Zmień</a>{% endset %}
+    {% set _ = cells.append([price.supplier, net, price.list_price|kwota, price.discount|liczba ~ "%", date, price.origin or "nie podano", edit]) %}
+  {% endfor %}
+  {{ ui.table(caption, ["Dostawca", ("Cena po rabacie", "number"), ("Cena katalogowa", "number"), ("Rabat", "number"), "Z dnia", "Skąd", ""], cells) }}
+{% endmacro %}
+
+<h2 class="katalog-heading">Ceny netto u dostawców</h2>
+<div class="row">{{ ui.panel_button("Dodaj cenę", base ~ "/cena", "primary") }}</div>
+{% if offers %}
+  {{ prices("Najnowsza cena każdego dostawcy, za " ~ product.unit, offers, true) }}
+  <p class="note">Cena jest nieaktualna, gdy ma więcej niż {{ days }} dni. <a href="/katalog/ceny">Zmień termin</a></p>
+{% else %}
+  {{ ui.empty("Nie ma jeszcze aktualnej ceny", "Dodaj cenę z telefonu, faktury albo cennika.") }}
+{% endif %}
+{% if upcoming %}{{ prices("Ceny, które dopiero zaczną obowiązywać", upcoming) }}{% endif %}
+{% if older %}<details class="katalog-older"><summary>Starsze ceny ({{ older|length }})</summary>{{ prices("Starsze ceny", older) }}</details>{% endif %}
+
+<h2 class="katalog-heading">Produkt</h2>
+<div class="row">
+  {{ ui.panel_button("Zmień dane produktu", base ~ "/zmien") }}
+  {{ ui.button("Usuń produkt", "danger", "button", attrs={"data-open": "katalog-usun"}) }}
+</div>
+{% call ui.window("katalog-usun", "Usunąć produkt?") %}
+<p>Produkt zniknie razem ze swoimi cenami. Można to potem cofnąć.</p>
+<form class="row" method="post" action="{{ base }}/usun">{{ ui.button("Usuń", "danger") }}{{ ui.button("Zostaw", "secondary", "button", attrs={"data-close": true}) }}</form>
+{% endcall %}
+{% endblock %}

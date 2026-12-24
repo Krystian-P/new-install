@@ -1,0 +1,29 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Historia{% endblock %}
+{% block body %}
+{% if events %}
+<div class="row">
+  {{ ui.link_button("Porównaj wersje", base ~ "/porownanie") }}
+  {% if offers > 1 %}{{ ui.link_button("Porównaj oferty", base ~ "/oferty") }}{% endif %}
+</div>
+<ul class="list">
+  {% for event in events %}
+  <li class="historia-zdarzenie">
+    <div class="historia-opis">{{ event.what }}<br><span class="muted">{{ event.at|chwila }}, {{ event.who }}</span></div>
+    <div class="historia-akcje">
+      {{ ui.panel_button("Szczegóły", base ~ "/zmiana/" ~ event.id, "quiet") }}
+      {% if not loop.first %}{{ ui.link_button("Porównaj z obecnym", base ~ "/porownanie?od=" ~ event.id, "quiet") }}{% endif %}
+      {% if event.id in undoable %}{{ ui.undo(event, base) }}{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+<p class="muted">Aby wrócić do wcześniejszego stanu, wybierz przy nim „Porównaj z obecnym”.</p>
+{% if more %}{{ ui.link_button("Pokaż starsze", base ~ "?ile=" ~ more) }}{% endif %}
+{% else %}
+{% call ui.empty("Nie ma jeszcze żadnej zmiany", "Każda zmiana w tej inwestycji pojawi się tutaj.") %}
+{% if offers > 1 %}{{ ui.link_button("Porównaj oferty", base ~ "/oferty") }}{% endif %}
+{% endcall %}
+{% endif %}
+{% endblock %}

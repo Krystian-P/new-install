@@ -1,0 +1,17 @@
+{# Wspólne części formularzy. W panelu kolejne kroki zostają w panelu. #}
+{% macro start(layout, action="") -%}
+<form method="post"{% if action %} action="{{ action }}"{% endif %}{% if layout == "panel.html" %} hx-post="{{ action }}" hx-target="#panel-tresc"{% endif %}>
+{%- endmacro %}
+
+{% macro version(values) -%}
+<input type="hidden" name="wersja" value="{{ values.wersja }}">
+{%- endmacro %}
+
+{% macro back(layout) -%}
+{% if layout != "panel.html" %}<p><a href="/ustawienia">Wróć do ustawień</a></p>{% endif %}
+{%- endmacro %}
+
+{# Fokus na pierwszym błędnym polu, bo w długim formularzu może go nie być widać. #}
+{% macro percent(ui, name, label, values, errors) -%}
+{{ ui.field(name, label, values[name], unit="%", error=errors[name], autofocus=(errors|list|first == name) or none, inputmode="decimal", autocomplete="off") }}
+{%- endmacro %}

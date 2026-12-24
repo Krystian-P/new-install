@@ -1,0 +1,20 @@
+.pulpit-ruch { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0 1.5rem; margin: 1.5rem 0; }
+.pulpit-ruch section { min-width: 0; }
+.pulpit-glowne { flex: 1 1 14rem; min-width: 0; }
+.pulpit-opis, .pulpit-miejsce { display: block; }
+.pulpit-opis { color: var(--muted); font-size: 1rem; }
+.pulpit-nazwa { font-weight: 600; }
+.pulpit-strony { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
+.pulpit-wybor { border: 0; margin: 1rem 0; padding: 0; }
+.pulpit-wybor legend { padding: 0; font-weight: 600; }
+.pulpit-grupa { margin-top: 2rem; }
+.pulpit-grupa:target h2 { border-left: 4px solid var(--accent); padding-left: .6rem; }
+#inwestycje, #pulpit-zmiany { margin-top: 2rem; }
+/* Nagłówek sekcji mówi to samo, więc podpis tabeli zostaje tylko dla czytnika. */
+#pulpit-lista caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 45rem) {
+  #pulpit-lista td:first-child { display: block; text-align: left; }
+  #pulpit-lista td:first-child::before { content: none; }
+  #pulpit-lista td:has(.pulpit-brak) { display: none; }
+}

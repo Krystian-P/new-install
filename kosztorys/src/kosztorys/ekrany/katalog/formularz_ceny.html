@@ -1,0 +1,19 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "katalog/klocki.html" as own %}
+{% block title %}{{ "Zmień cenę" if price else "Dodaj cenę" }}{% endblock %}
+{% block body %}
+{% set base = "/katalog/produkty/" ~ product.id %}
+{% set query = "?cena=" ~ price.id if price else "" %}
+<p>{{ product.name }}</p>
+<form {{ own.form_target(layout, base ~ "/cena" ~ query) }}>
+  {{ ui.field("supplier", "Dostawca", values.supplier, error=errors.supplier, list="katalog-dostawcy", maxlength="200") }}
+  {{ ui.field("list_price", "Cena katalogowa netto", values.list_price|default("")|string|replace(".", ","), error=errors.list_price, unit="zł / " ~ product.unit, inputmode="decimal", help="Znasz tylko cenę po rabacie? Wpisz ją tutaj i zostaw rabat 0.") }}
+  {{ ui.field("discount", "Rabat", values.discount|string|replace(".", ","), error=errors.discount, unit="%", inputmode="decimal") }}
+  {{ ui.field("valid_on", "Z dnia", values.valid_on, type="date", error=errors.valid_on) }}
+  {{ ui.field("origin", "Skąd jest ta cena", values.origin, help="Na przykład: telefon, faktura, cennik.", list="katalog-skad", maxlength="200") }}
+  {{ own.names("katalog-dostawcy", index.suppliers) }}{{ own.names("katalog-skad", index.origins) }}
+  <div class="row">{{ ui.button("Zapisz cenę") }}{% if layout != "panel.html" %}{{ ui.link_button("Anuluj", base) }}{% endif %}</div>
+</form>
+{% if price %}<form {{ own.form_target(layout, base ~ "/cena/usun" ~ query) }}>{{ ui.button("Usuń cenę", "danger") }}</form>{% endif %}
+{% endblock %}

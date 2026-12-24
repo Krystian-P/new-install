@@ -1,0 +1,59 @@
+{% import "ui.html" as core -%}
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>{% block title %}{% endblock %}{% if user %}{% if investment %}, {{ investment.name }}{% endif %} | Kosztorys{% endif %}</title>
+<script>try { const m = localStorage.getItem("motyw"); if (m) document.documentElement.dataset.motyw = m } catch {}</script>
+<link rel="stylesheet" href="{{ static("/static/rdzen.css") }}">
+{% for url in styles %}<link rel="stylesheet" href="{{ static(url) }}">
+{% endfor %}
+<script defer src="{{ static("/static/htmx.min.js") }}"></script>
+<script type="module" src="{{ static("/static/rdzen.js") }}"></script>
+{% for url in scripts %}<script type="module" src="{{ static(url) }}"></script>
+{% endfor %}
+</head>
+<body>
+{% if user %}
+<a class="skip" href="#tresc">Przejdź do treści</a>
+<header class="top">
+  <a class="brand" href="/">Kosztorys</a>
+  <nav class="menu" aria-label="Menu">
+    {% for item in menu %}<a href="{{ item.url() }}"{% if item is sameas current %} aria-current="page"{% endif %}>{{ item.screen.label }}</a>{% endfor %}
+  </nav>
+  <div class="account">
+    <button class="button quiet" type="button" data-theme hidden></button>
+    <form method="post" action="/wyloguj"><button class="button quiet" title="Zalogowano jako {{ user.login }}">Wyloguj</button></form>
+  </div>
+</header>
+{% endif %}
+{% if investment %}
+<div class="investment">
+  <div class="investment-title">
+    <h1>{{ investment.name }}</h1>
+    {{ core.badge(investment.status) }}
+    <div class="investment-actions">{{ core.panels("inwestycja", investment.id) }}</div>
+  </div>
+  <nav class="tabs" aria-label="Zakładki inwestycji">
+    {% for item in tabs %}<a href="{{ item.url(investment.id) }}"{% if item is sameas current %} aria-current="page"{% endif %}>{{ item.screen.label }}</a>{% endfor %}
+  </nav>
+</div>
+{% endif %}
+<main id="tresc" tabindex="-1">
+  {% if investment %}<h2>{{ self.title() }}</h2>{% else %}<h1>{{ self.title() }}</h1>{% endif %}
+  {% block body %}{% endblock %}
+</main>
+<dialog class="panel" id="panel" aria-label="Panel boczny">
+  <button class="button quiet panel-close" type="button" data-close>Zamknij</button>
+  <div id="panel-tresc"></div>
+</dialog>
+<div class="toasts" id="komunikaty" role="status">
+  {% if last_change %}
+  <div class="toast" data-zmiana><p>{{ last_change.what }}</p>{{ core.undo(last_change, here) }}</div>
+  {% endif %}
+</div>
+</body>
+</html>

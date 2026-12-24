@@ -1,0 +1,27 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Klienci{% endblock %}
+{% block body %}
+<p class="muted">Klienci, projektanci, kierownicy budowy i inne kontakty.</p>
+{% if any_contacts %}
+<div class="row">{{ ui.panel_button("Dodaj kontakt", "/klienci/nowy", "primary") }}</div>
+<form class="row" method="get" action="/klienci" role="search">
+  {{ ui.field("szukaj", "Szukaj", query, "search", maxlength=200, placeholder="Nazwa, NIP, telefon albo adres") }}
+  {{ ui.select("rola", "Rola", [("", "wszystkie")] + roles, role) }}
+  {{ ui.button("Szukaj", "secondary") }}
+</form>
+{% endif %}
+{% if found %}
+{% set rows = [] %}
+{% for contact, company, count in found %}
+{% set name %}<a href="/klienci/{{ contact.id }}">{{ contact.name }}</a>{% if company %} <span class="muted">{{ company }}</span>{% endif %}{% endset %}
+{% set phone %}{% if contact.phone %}<a href="tel:{{ contact.phone|replace(" ", "") }}">{{ contact.phone }}</a>{% else %}–{% endif %}{% endset %}
+{% set _ = rows.append([name, contact.role, show_nip(contact.nip) or "–", phone, count]) %}
+{% endfor %}
+{{ ui.table("Znalezione: " ~ found|length if query or role else "Wszystkie kontakty: " ~ found|length, ["Nazwa", "Rola", "NIP", "Telefon", ("Inwestycje", "number")], rows) }}
+{% elif any_contacts %}
+{% call ui.empty("Nic nie znaleziono", "Zmień szukany tekst albo rolę.") %}{{ ui.link_button("Pokaż wszystkie", "/klienci") }}{% endcall %}
+{% else %}
+{% call ui.empty("Nie ma jeszcze żadnego kontaktu", "Dodaj pierwszego klienta, a potem przypisz go do inwestycji.") %}{{ ui.panel_button("Dodaj kontakt", "/klienci/nowy", "primary") }}{% endcall %}
+{% endif %}
+{% endblock %}

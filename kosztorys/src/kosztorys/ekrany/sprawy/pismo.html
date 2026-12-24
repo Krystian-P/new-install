@@ -1,0 +1,73 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "sprawy/klocki.html" as my %}
+{% block title %}Pismo{% endblock %}
+{% block body %}
+{% set root = "/inwestycje/" ~ investment.id ~ "/sprawy" %}
+<div class="sprawy-ekran">
+  <p><a href="{{ root }}">Wszystkie sprawy</a></p>
+  {% if not waiting %}{{ ui.empty("Nie ma o co pytać", "Wszystkie sprawy są już rozstrzygnięte.") }}{% else %}
+  <details class="sprawy-zwijane"{% if not selected %} open{% endif %}><summary>Sprawy i adresat</summary>
+  <form method="get" action="{{ root }}/pismo">
+    <fieldset class="sprawy-warianty"><legend>Sprawy w piśmie</legend>
+    {% for issue in waiting %}{{ ui.checkbox("sprawa", issue.title, issue in selected, issue.id, id="wybor-" ~ issue.id) }}{% endfor %}
+    </fieldset>
+    {% if contacts %}
+    {% set people = [] %}{% for c in contacts %}{% set _ = people.append((c.id, c.name ~ " (" ~ c.role ~ ")")) %}{% endfor %}
+    {{ ui.select("adresat", "Do kogo", people, addressee.id if addressee else "") }}
+    {% endif %}
+    {{ ui.button("Pokaż pismo", "secondary") }}
+  </form>
+  </details>
+  {% endif %}
+  {% if selected %}
+  <p>Kliknij tekst pisma, żeby go poprawić. Poprawki nie zapisują się w programie, więc od razu wydrukuj pismo albo zapisz je jako PDF.</p>
+  <div class="row">
+    {{ ui.button("Drukuj albo zapisz PDF", type="button", attrs={"data-sprawy-drukuj": true}) }}
+    {{ ui.button("Kopiuj sam tekst", "secondary", "button", attrs={"data-sprawy-kopiuj": true}) }}
+  </div>
+  {# Odświeża się po zapisie, dzięki czemu reszta strony z poprawkami zostaje. #}
+  <div id="sprawy-wyslane" hx-get="{{ here }}" hx-trigger="zmiana from:body" hx-select="#sprawy-wyslane" hx-swap="outerHTML">
+    {% if addressee %}
+    {% if selected|rejectattr("addressee_id", "equalto", addressee.id)|list or selected|selectattr("status", "equalto", "nowa")|list %}
+    <form method="post" action="{{ root }}/zapytano" hx-post="{{ root }}/zapytano" hx-swap="none">
+      {% for issue in selected %}<input type="hidden" name="sprawa" value="{{ issue.id }}">{% endfor %}
+      <input type="hidden" name="adresat" value="{{ addressee.id }}">
+      {{ ui.button("Wysłane, oznacz jako zapytano", "secondary") }}
+      <p class="note">Program sam niczego nie wysyła.</p>
+    </form>
+    {% else %}{{ ui.message("Te sprawy czekają na odpowiedź. Adresat: " ~ addressee.name ~ ".", "good") }}{% endif %}
+    {% else %}<p>Żeby oznaczyć sprawy jako zapytane, dodaj adresata w zakładce <a href="/klienci">Klienci</a>.</p>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% if selected %}
+{% macro editable(tag, text, label) %}<{{ tag }} contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="{{ label }}" class="sprawy-tekst">{{ text }}</{{ tag }}>{% endmacro %}
+<article class="sprawy-pismo" aria-label="Treść pisma">
+  <div class="sprawy-strony">
+    <address>{% if company.name %}<b>{{ company.name }}</b><br>{% endif %}{% for line in (company.address, company.phone, company.email) if line %}{{ line }}<br>{% endfor %}</address>
+    <p>{{ today|dzien }}</p>
+  </div>
+  {% if addressee %}<address><b>{{ addressee.name }}</b><br>{% for line in (addressee.address, addressee.email) if line %}{{ line }}<br>{% endfor %}</address>{% endif %}
+  {{ editable("h3", "Pytania do projektu: " ~ investment.name ~ (", " ~ investment.address if investment.address else ""), "Temat pisma") }}
+  {{ editable("p", "Dzień dobry,\n\nprzygotowujemy wycenę instalacji. W projekcie znaleźliśmy miejsca, które prosimy wyjaśnić.", "Wstęp") }}
+  {% for issue in selected %}
+  <section>
+    {{ editable("h4", loop.index ~ ". " ~ issue.title, "Tytuł sprawy " ~ loop.index) }}
+    {% if issue.description %}{{ editable("p", issue.description, "Opis sprawy " ~ loop.index) }}{% endif %}
+    <div class="sprawy-wycinki">
+    {% for cut in cutouts[issue.id] %}
+    <figure class="sprawy-wycinek">
+      {% if cut.url %}<div class="sprawy-obraz"{% if cut.frame %} style="aspect-ratio: {{ cut.ratio }}"{% endif %}><img src="{{ cut.url }}" alt="Wycinek projektu. {{ cut.source.description }}">{% if cut.frame %}<span class="sprawy-miejsce" style="left: {{ cut.frame[0] }}%; top: {{ cut.frame[1] }}%; width: {{ cut.frame[2] }}%; height: {{ cut.frame[3] }}%"></span>{% endif %}</div>{% endif %}
+      <figcaption>{{ cut.source.description }} ({{ cut.document }}, strona {{ cut.page }})</figcaption>
+    </figure>
+    {% endfor %}
+    </div>
+    {% set question %}{% if issue.options %}Które rozwiązanie jest właściwe: {% for o in issue.options %}{{ o.label }}{% if not loop.last %} czy {% endif %}{% endfor %}?{% else %}Prosimy o wyjaśnienie.{% endif %}{% endset %}
+    {{ editable("p", question, "Pytanie w sprawie " ~ loop.index) }}
+  </section>
+  {% endfor %}
+  {{ editable("p", "Prosimy o odpowiedź na każdy punkt.\n\nZ poważaniem\n" ~ company.name, "Zakończenie") }}
+</article>
+{% endif %}
+{% endblock %}

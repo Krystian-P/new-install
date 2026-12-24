@@ -1,0 +1,66 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "katalog/klocki.html" as own %}
+{% block title %}Katalog{% endblock %}
+{% block body %}
+<div class="row">
+  {{ ui.link_button("Dodaj własny produkt", "/katalog/nowy-produkt") }}
+  {{ ui.link_button("Rabaty i termin cen", "/katalog/ceny") }}
+  {{ ui.link_button("Ulubione", "/katalog/ulubione") }}
+</div>
+
+{% if not index.products %}
+{% call ui.empty("Katalog jest pusty", "Dodaj pierwszy produkt ręcznie. Cenniki hurtowni pojawią się tu po wczytaniu.") %}
+{{ ui.link_button("Dodaj własny produkt", "/katalog/nowy-produkt", "primary") }}
+{% endcall %}
+{% else %}
+<form id="katalog-szukaj" action="/katalog" role="search" hx-get="/katalog" hx-trigger="submit"
+      hx-target="#katalog-wyniki" hx-select="#katalog-wyniki" hx-select-oob="#katalog-liczba:innerHTML"
+      hx-swap="outerHTML" hx-replace-url="true" hx-include="#katalog-szukaj" hx-sync="#katalog-szukaj:replace">
+  <div class="row">
+    {{ ui.field("q", "Szukaj po nazwie, kodzie albo wymiarze", q, type="search", autocomplete="off", maxlength="200",
+                placeholder="na przykład: rura 16x2", attrs={"hx-get": "/katalog", "hx-trigger": "input changed delay:200ms"}) }}
+    {{ ui.button("Szukaj") }}
+  </div>
+  <div class="row">
+    {{ ui.select("producent", "Producent", [("", "Wszyscy")] + index.producers, producent, attrs={"hx-get": "/katalog", "hx-trigger": "change"}) }}
+    {% if kinds %}{{ ui.select("rodzaj", "Rodzaj", [("", "Wszystkie")] + kinds, rodzaj, attrs={"hx-get": "/katalog", "hx-trigger": "change"}) }}{% endif %}
+    {% if index.systems %}{{ ui.select("system", "System", [("", "Wszystkie")] + index.systems, system, attrs={"hx-get": "/katalog", "hx-trigger": "change"}) }}{% endif %}
+    {{ ui.checkbox("ulubione", "Tylko ulubione", ulubione, attrs={"hx-get": "/katalog", "hx-trigger": "change"}) }}
+  </div>
+  {% if kategoria %}<input type="hidden" name="kategoria" value="{{ kategoria }}">{% endif %}
+</form>
+<p id="katalog-liczba" class="muted" role="status">Znalezione produkty: {{ total|liczba }}</p>
+
+<div id="katalog-wyniki" class="katalog-layout">
+  <nav class="katalog-categories" aria-label="Kategorie">
+    <a href="{{ url(kategoria="") }}"{% if not kategoria %} aria-current="true"{% endif %}>Wszystkie <span class="muted">{{ everywhere|liczba }}</span></a>
+    {% for category, count in categories %}
+    <a href="{{ url(kategoria=category.value) }}"{% if kategoria == category.value %} aria-current="true"{% endif %}>{{ category.label }} <span class="muted">{{ count|liczba }}</span></a>
+    {% endfor %}
+  </nav>
+  <div>
+  {% if rows %}
+    {% set cells = [] %}
+    {% for product, offers, favourite in rows %}
+      {% set name %}<a href="/katalog/produkty/{{ product.id }}">{{ product.name }}</a>{% if favourite %} {{ ui.badge("★ ulubione") }}{% endif %}{% endset %}
+      {% set maker %}{{ product.producer or "–" }}{% if product.code %}<br><span class="muted">{{ product.code }}</span>{% endif %}{% endset %}
+      {% set best %}{% if offers %}{{ own.price(offers[0].price, product.unit) }}{% else %}{{ ui.badge("brak ceny", "warning") }}{% endif %}{% endset %}
+      {% set where %}{% if offers %}{{ offers[0].price.supplier }}<br>{{ own.dated(offers[0]) }}{% else %}–{% endif %}{% endset %}
+      {% set _ = cells.append([name, maker, own.features(product, SYSTEM, kind_label), best, where]) %}
+    {% endfor %}
+    {{ ui.table("Produkty z najniższą ceną netto po rabacie", ["Produkt", "Producent i kod", "Wymiary i cechy", ("Cena", "number"), "Gdzie i z kiedy"], cells) }}
+    {% if pages > 1 %}
+    <nav class="row" aria-label="Strony wyników">
+      {% if page_number > 1 %}{{ ui.link_button("Poprzednie", url(strona=page_number - 1)) }}{% endif %}
+      <span>Strona {{ page_number }} z {{ pages }}</span>
+      {% if page_number < pages %}{{ ui.link_button("Następne", url(strona=page_number + 1)) }}{% endif %}
+    </nav>
+    {% endif %}
+  {% else %}
+    {% call ui.empty("Nic nie znaleziono", "Spróbuj krótszej nazwy albo usuń część filtrów.") %}{{ ui.link_button("Pokaż cały katalog", "/katalog") }}{% endcall %}
+  {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

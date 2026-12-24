@@ -1,0 +1,13 @@
+#dobor { max-width: 52rem; }
+.dobor-karty { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .75rem; }
+.dobor-karta { padding: .9rem 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.dobor-karta p { margin: 0 0 .4rem; }
+.dobor-karta .message { margin: .5rem 0; }
+.dobor-karta .field { margin: .5rem 0; }
+.dobor-nazwa { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
+.dobor-dwa { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: 0; }
+.dobor-dwa dt { color: var(--muted); font-size: 1rem; }
+.dobor-dwa dd { margin: 0; }
+.dobor-suma { font-size: 1.25rem; }
+.dobor-zmiana { margin: 1rem 0; }
+#dobor h3:focus { outline: 0; }

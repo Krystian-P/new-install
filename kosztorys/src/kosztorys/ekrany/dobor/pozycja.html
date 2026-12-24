@@ -1,0 +1,107 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "dobor/wspolne.html" as d %}
+{% set url = "/inwestycje/%s/dobor/%s"|format(investment.id, position.id) %}
+{% block title %}Dobór: {{ position.name }}{% endblock %}
+
+{% macro warnings(fit) %}
+{% for problem in fit.problems %}{{ ui.message(problem, "warning") }}{% endfor %}
+{% if fit.unknown %}<p class="note">Katalog nie podaje: {{ fit.unknown|join(", ") }}. Sprawdź przed zakupem.</p>{% endif %}
+{% endmacro %}
+
+{% macro card(item, kind) %}
+{% set product = item.pick.product %}
+{% set current = match and match.product_id == product.id %}
+<li class="dobor-karta">
+  <p class="dobor-nazwa"><b>{{ product.name }}</b> {% if current %}{{ ui.badge("wybrany", "good") }}{% endif %}</p>
+  <p class="muted">{{ [product.producer, product.code]|select|join(", ") }}</p>
+  {% if item.remembered %}<p>{{ ui.badge("Zatwierdzony wcześniej: " ~ item.remembered) }}</p>{% endif %}
+  {{ warnings(item.fit) }}
+  {% if item.prices|length > 1 %}
+    {% set options = [] %}
+    {% for p in item.prices %}{% set _ = options.append((p.id, d.price(p, product.unit) ~ (" (nieaktualna)" if work.outdated(p) else ""))) %}{% endfor %}
+    {{ ui.select("cena-" ~ product.id, "Cena netto", options, (match.price_id if current else item.pick.price.id), id="dobor-" ~ kind ~ "-cena-" ~ product.id) }}
+  {% elif item.prices %}
+    <p>{{ d.price(item.prices[0], product.unit) }} {% if work.outdated(item.prices[0]) %}{{ ui.badge("cena nieaktualna", "warning") }}{% endif %}</p>
+  {% else %}<p>{{ ui.badge("brak ceny", "warning") }}</p>{% endif %}
+  {% if item.purchase %}
+  <p>Do kupienia{% if item.together > 1 %} razem na {{ count(item.together) }}{% endif %}: {{ d.buy(item.purchase) }}{% if item.cost is not none %}, <b>{{ item.cost|kwota }}</b>{% if item.prices|length > 1 %} w najlepszej cenie{% endif %}{% endif %}</p>
+  {% if item.purchase.note %}<p class="note">{{ item.purchase.note }}</p>{% endif %}
+  {% endif %}
+  {{ ui.button("Zapisz" if current else "Wybierz", "secondary" if current or item.fit.problems else "primary", name="produkt", value=product.id,
+               id="dobor-" ~ kind ~ "-" ~ product.id, attrs={"aria-label": ("Zapisz " if current else "Wybierz ") ~ product.name}) }}
+</li>
+{% endmacro %}
+
+{% macro cards(items, kind) %}
+<form method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none">
+  {% if twins %}{{ ui.checkbox("takie-same", "Użyj też w takich samych pozycjach bez zatwierdzonego produktu (" ~ twins ~ ")", true, id="dobor-" ~ kind ~ "-takie-same") }}{% endif %}
+  <ul class="dobor-karty">{% for item in items %}{{ card(item, kind) }}{% endfor %}</ul>
+</form>
+{% endmacro %}
+
+{% block body %}
+<div id="dobor">
+{{ d.refresh(here) }}
+<p>
+  {{- position.category.label }}{% if position.room %}, {{ position.room }}{% endif %}.
+  {% if position.quantity is none %}Ilość nie jest jeszcze znana.
+  {% else %}Potrzeba {{ position.quantity|liczba }} {{ position.unit }}{% if work.waste(position) %}, a z zapasem {{ work.waste(position)|liczba }}%: {{ work.need(position)|liczba }} {{ position.unit }}{% endif %}.{% endif %}
+  {% if not position.in_scope %}{{ ui.badge("poza zakresem", "warning") }}{% endif %}
+</p>
+
+{% if not material %}
+{{ ui.empty("Do tej pozycji nie dobiera się produktu", "To robocizna albo sprzęt. Stawki są w ustawieniach firmy.") }}
+{% else %}
+
+<section aria-labelledby="dobor-wybrany">
+<h3 id="dobor-wybrany" tabindex="-1">Wybrany produkt</h3>
+{% if chosen %}
+  <p class="dobor-nazwa"><b>{{ chosen.product.name }}</b>
+    {% if match.approved_by %}{{ ui.badge("zatwierdził " ~ match.approved_by, "good") }}{% else %}{{ ui.badge("do zatwierdzenia", "warning") }}{% endif %}</p>
+  <p class="muted">{{ [chosen.product.producer, chosen.product.code]|select|join(", ") }}</p>
+  {{ warnings(fit) }}
+  <dl class="facts">
+    <div><dt>Cena netto</dt><dd>
+      {%- if chosen.price %}{{ d.price(chosen.price, chosen.product.unit) }} {% if work.outdated(chosen.price) %}{{ ui.badge("cena nieaktualna", "warning") }}{% endif %}
+      {%- else %}{{ ui.badge("brak ceny", "warning") }}{% endif %}</dd></div>
+    {% if purchase %}
+    <div><dt>Do kupienia{% if together > 1 %} razem na {{ count(together) }}{% endif %}</dt><dd>{{ d.buy(purchase) }}</dd></div>
+    {% if chosen.price %}<div><dt>Koszt netto</dt><dd>{{ (purchase.bought * chosen.price.net)|kwota }}</dd></div>{% endif %}
+    {% endif %}
+  </dl>
+  {% if purchase and purchase.note %}<p class="note">{{ purchase.note }}</p>{% endif %}
+  <div class="row">
+    {% if not match.approved_by %}
+    <form method="post" action="{{ url }}" hx-post="{{ url }}" hx-swap="none">
+      <input type="hidden" name="cena-{{ chosen.product.id }}" value="{{ match.price_id or "" }}">
+      {{ ui.button("Zatwierdź", name="produkt", value=chosen.product.id, id="dobor-zatwierdz") }}
+    </form>
+    {% endif %}
+    <form method="post" action="{{ url }}/usun" hx-post="{{ url }}/usun" hx-swap="none">{{ ui.button("Usuń dobór", "danger", id="dobor-usun") }}</form>
+  </div>
+{% elif match %}
+  {{ ui.message("Wybranego produktu nie ma już w katalogu. Wybierz inny.", "warning") }}
+{% else %}<p>Jeszcze nie wybrano.</p>{% endif %}
+</section>
+
+<h3>Pasujące produkty</h3>
+{% if proposals %}
+{{ cards(proposals, "propozycja") }}
+{% if more > 0 %}<p class="note">Pokazano {{ proposals|length }}, a pasuje jeszcze {{ more }}. Zawęź szukaniem poniżej.</p>{% endif %}
+{% else %}<p>W katalogu nie ma produktu, który pasuje do tej pozycji. Poszukaj go poniżej.</p>{% endif %}
+
+<h3>Inny produkt</h3>
+<form class="row" method="get" action="{{ url }}" role="search" hx-get="{{ url }}" {{ d.swap() }}>
+  {{ ui.field("q", "Nazwa, producent albo kod", q, type="search", id="dobor-szukaj") }}
+  {{ ui.button("Szukaj", "secondary", id="dobor-szukaj-przycisk") }}
+</form>
+{% if results %}
+{{ cards(results, "wynik") }}
+{% if found > results|length %}<p class="note">Pokazano {{ results|length }} z {{ found }}. Dopisz kolejne słowo.</p>{% endif %}
+{% elif q %}<p>Nic nie znaleziono.</p>{% endif %}
+
+<p>{{ ui.panel_button("Zmień producenta w całej kategorii", "/inwestycje/%s/dobor?kategoria=%s"|format(investment.id, position.category.value)) }}</p>
+{% endif %}
+</div>
+{% endblock %}

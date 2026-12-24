@@ -1,0 +1,51 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "sprawy/klocki.html" as my %}
+{% block title %}Sprawy{% endblock %}
+{% block body %}
+{% set root = "/inwestycje/" ~ investment.id ~ "/sprawy" %}
+{% if gone %}{{ ui.message("Tej sprawy już nie ma. Poniżej są pozostałe.", "warning") }}{% endif %}
+<p class="muted">Rozbieżności i braki w projekcie. Żadna sprawa niczego nie blokuje: kosztorys liczy się dalej z obecnymi ilościami.</p>
+<div class="row">{{ ui.panel_button("Dopisz sprawę", root ~ "/nowa") }}</div>
+{% set waiting = groups[0][1] + groups[1][1] %}
+{% if not waiting and not groups[2][1] and not groups[3][1] %}
+{{ ui.empty("Nie ma żadnych spraw", "Pojawią się po odczytaniu projektu. Własną możesz dopisać w każdej chwili.") }}
+{% endif %}
+<form method="get" action="{{ root }}/pismo">
+{% for title, issues in groups[:2] %}{% if issues %}
+<h3>{{ title }} ({{ issues|length }})</h3>
+<ul class="sprawy-lista">
+  {% for issue in issues %}
+  <li class="sprawy-karta">
+    <h4><a href="{{ address(issue) }}">{{ issue.title }}</a></h4>
+    <p>{{ my.status(issue) }}{% if issue.addressee_id in contacts %} <span class="muted">do: {{ contacts[issue.addressee_id] }}</span>{% endif %}</p>
+    {% if issue.description %}<p>{{ issue.description }}</p>{% endif %}
+    {{ my.cutouts(cutouts[issue.id][:3], investment.id) }}
+    {% if issue.options %}<p><b>Warianty:</b> {% for o in issue.options %}{{ o.label }}{% if not loop.last %} albo {% endif %}{% endfor %}</p>{% endif %}
+    {% if positions[issue.id] %}<p><b>Czekają na decyzję:</b> {{ positions[issue.id]|join(", ") }}</p>{% endif %}
+    {% if issue.answer %}<p><b>Odpowiedź:</b> {{ issue.answer }}</p>{% endif %}
+    <div class="row">{{ ui.panels("sprawa", investment.id, issue.id) }}{{ ui.checkbox("sprawa", "Dołącz do pisma", value=issue.id, id="pismo-" ~ issue.id, attrs={"aria-label": "Dołącz do pisma: " ~ issue.title}) }}</div>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}{% endfor %}
+{% if waiting %}
+<div class="sprawy-pasek">{{ ui.button("Przygotuj pismo") }}<span class="muted" data-sprawy-licznik>Zaznacz sprawy, które mają się w nim znaleźć.</span></div>
+{% endif %}
+</form>
+{% if groups[2][1] %}
+<h3>{{ groups[2][0] }} ({{ groups[2][1]|length }})</h3>
+<ul class="list">
+  {% for issue in groups[2][1] %}
+  <li><a href="{{ address(issue) }}">{{ issue.title }}</a>{% for o in issue.options if o.id == issue.chosen_option_id %} <span>{{ o.label }}</span>{% endfor %}{% if issue.answer %} <span class="muted">{{ issue.answer|truncate(120) }}</span>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if groups[3][1] %}
+<h3>{{ groups[3][0] }} ({{ groups[3][1]|length }})</h3>
+<p class="muted">Dotyczą prac, które robi ktoś inny. Wrócą na listę, gdy zmienisz zakres prac.</p>
+<ul class="list">
+  {% for issue in groups[3][1] %}<li><a href="{{ address(issue) }}">{{ issue.title }}</a></li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

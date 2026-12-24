@@ -1,0 +1,47 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Klient i kontakty{% endblock %}
+{% block body %}
+{% set in_panel = layout == "panel.html" %}
+{% set url = "/inwestycje/" ~ investment.id ~ "/klienci" %}
+{% set new = "/klienci/nowy?inwestycja=" ~ investment.id ~ "&rola=" %}
+{% macro named(contact) %}{{ contact.name }} ({{ contact.role }}){% endmacro %}
+{% if clients %}
+<form method="post" action="{{ url }}" data-klienci{% if in_panel %} hx-post="{{ url }}" hx-target="#panel-tresc" hx-sync="this:drop"{% endif %}>
+  {% set options = [("", "nie wybrano")] %}
+  {% for item in clients %}{% set _ = options.append((item.id, item.name if item.role == "klient" else named(item))) %}{% endfor %}
+  <input type="hidden" name="client_before" value="{{ client.id if client else "" }}">
+  {{ ui.select("client_id", "Klient", options, client.id if client else "") }}
+  {% if client %}<p><a href="/klienci/{{ client.id }}">Otwórz kartę: {{ client.name }}</a></p>{% endif %}
+
+  <h3>Projektant, kierownik budowy i inni</h3>
+  {% if attached %}
+  <p class="muted">Odznacz osobę, żeby odłączyć ją od inwestycji.</p>
+  <ul class="list">
+    {% for item in attached %}
+    <li>
+      <input type="hidden" name="shown" value="{{ item.id }}">
+      {{ ui.checkbox("kept", named(item), true, item.id, id="kept-" ~ item.id) }}
+      <span class="klienci-koniec">{% if item.phone %}<a href="tel:{{ item.phone|replace(" ", "") }}">{{ item.phone }}</a> {% endif %}<a href="/klienci/{{ item.id }}" aria-label="Karta: {{ item.name }}">Karta</a></span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if others %}
+  {% set options = [("", "nie wybrano")] %}
+  {% for item in others %}{% set _ = options.append((item.id, named(item))) %}{% endfor %}
+  {{ ui.select("added", "Dodaj z kartoteki", options) }}
+  {% endif %}
+  {% if unchanged %}{{ ui.message("Nic nie zmieniono, więc nie ma czego zapisać.") }}{% endif %}
+  <div class="row">{{ ui.button("Zapisz") }}</div>
+</form>
+<h3>Nie ma kogoś w kartotece?</h3>
+{% else %}
+{{ ui.empty("Kartoteka jest pusta", "Dodaj pierwszy kontakt. Od razu zostanie przypisany do tej inwestycji.") }}
+{% endif %}
+<div class="row">
+  {% if not client %}{{ ui.panel_button("Nowy klient", new ~ "klient") }}{% endif %}
+  {{ ui.panel_button("Nowy projektant", new ~ "projektant") }}
+  {{ ui.panel_button("Nowy kierownik budowy", new ~ "kierownik budowy"|urlencode) }}
+</div>
+{% endblock %}

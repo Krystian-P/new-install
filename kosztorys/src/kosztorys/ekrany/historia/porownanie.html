@@ -1,0 +1,35 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "historia/klocki.html" as my %}
+{% block title %}Porównanie wersji{% endblock %}
+{% block body %}
+<p><a href="{{ base }}">Wróć do historii</a></p>
+{% if not result %}
+{{ ui.empty("Nie ma jeszcze czego porównać", "Wersje pojawią się po pierwszej zmianie w inwestycji.") }}
+{% else %}
+<form class="row" method="get" action="{{ base }}/porownanie">
+  {{ ui.select("od", "Przed", options, start.number) }}
+  {{ ui.select("do", "Po", options, end.number) }}
+  {{ ui.button("Porównaj") }}
+</form>
+{{ my.result(result, "Koszt materiałów netto", links) }}
+<p class="muted">Koszt to ilość z zapasem razy cena zakupu po rabacie, bez zaokrąglania do opakowań. Pozycje poza zakresem prac nie wchodzą do sumy.</p>
+{% if result.unpriced %}{{ ui.message("Pozycje bez ceny albo ilości, których suma nie obejmuje: " ~ result.unpriced ~ ".", "warning") }}{% endif %}
+
+{% if others or elements %}
+<h3>Inne zmiany</h3>
+{% if others %}{{ my.changes(others) }}{% endif %}
+{% if elements %}<p>Elementy na rysunkach: {% for text, count in elements|dictsort %}{{ text }} {{ count }}{{ "" if loop.last else ", " }}{% endfor %}.</p>{% endif %}
+{% endif %}
+
+{% if can_restore %}
+<h3>Powrót do wcześniejszego stanu</h3>
+<p>Inwestycja będzie taka jak w wersji „{{ start.label }}”. Ceny w katalogu, ustawienia firmy, oferty i wgrane pliki zostaną bez zmian. Powrót można cofnąć.</p>
+<form method="post" action="{{ base }}/przywroc">
+  <input type="hidden" name="wersja" value="{{ start.number }}">
+  <input type="hidden" name="ostatnia" value="{{ newest }}">
+  {{ ui.button("Przywróć ten stan") }}
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

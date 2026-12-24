@@ -1,0 +1,8 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Rysunki{% endblock %}
+{% block body %}
+{% call ui.empty("Nie ma jeszcze żadnego rysunku", "Wgraj projekt w PDF, a tu pojawią się rzuty.") %}
+{{ ui.link_button("Przejdź do dokumentów", "/inwestycje/" ~ investment.id ~ "/dokumenty", "primary") }}
+{% endcall %}
+{% endblock %}

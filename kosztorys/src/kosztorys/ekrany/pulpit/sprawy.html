@@ -1,0 +1,14 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "pulpit/klocki.html" as my %}
+{% block title %}Sprawy do załatwienia{% endblock %}
+{% block body %}
+<p><a href="/">Wróć na pulpit</a></p>
+{% for row in rows %}
+<section class="pulpit-grupa" id="inwestycja-{{ row.investment.id }}" aria-labelledby="nazwa-{{ row.investment.id }}">
+  <h2 id="nazwa-{{ row.investment.id }}"><a href="{{ address(row.investment) }}">{{ row.investment.name }}</a></h2>
+  <p>{{ my.status(row.investment.status) }}{% if row.investment.offer_due %} <span class="muted">Oferta do</span> {{ my.due(row) }}{% endif %}</p>
+  <ul class="list">{% for issue in row.issues %}{{ my.issue_item(issue, addressee=contacts.get(issue.addressee_id)) }}{% endfor %}</ul>
+</section>
+{% else %}{{ ui.empty("Nic nie czeka na decyzję") }}{% endfor %}
+{% endblock %}

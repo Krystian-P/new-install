@@ -1,0 +1,6 @@
+{% extends layout %}
+{% block title %}{{ issue.title }}{% endblock %}
+{% block body %}
+{% if layout == "base.html" %}<p><a href="/inwestycje/{{ investment.id }}/sprawy">Wszystkie sprawy</a></p>{% endif %}
+{% include "sprawy/szczegoly.html" %}
+{% endblock %}

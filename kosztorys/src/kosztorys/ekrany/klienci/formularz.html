@@ -1,0 +1,38 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}{{ "Zmień dane" if contact else "Nowy kontakt" }}{% endblock %}
+{% block body %}
+{% set in_panel = layout == "panel.html" %}
+{% set url = "/klienci/" ~ contact.id ~ "/edytuj" if contact else "/klienci/nowy" ~ ("?inwestycja=" ~ target.id if target else "") %}
+{% if target %}{{ ui.message("Po zapisaniu kontakt zostanie od razu przypisany do inwestycji „" ~ target.name ~ "”.") }}{% endif %}
+<form method="post" action="{{ url }}" data-klienci{% if in_panel %} hx-post="{{ url }}" hx-target="#panel-tresc" hx-sync="this:drop"{% endif %}>
+  {{ ui.field("name", "Imię i nazwisko albo nazwa firmy", form.name, error=errors.name, required=true, maxlength=200, attrs={"autofocus": true if first_error == "name" else none}) }}
+  {{ ui.select("role", "Rola", roles, form.role) }}
+  {{ ui.field("nip", "NIP", form.nip, error=errors.nip, help="Osoba prywatna nie musi go mieć.", inputmode="numeric", maxlength=30, attrs={"autofocus": true if first_error == "nip" else none}) }}
+  {{ ui.field("phone", "Telefon", form.phone, "tel", maxlength=50) }}
+  {{ ui.field("email", "E-mail", form.email, "email", error=errors.email, maxlength=200, attrs={"autofocus": true if first_error == "email" else none}) }}
+  {{ ui.field("address", "Adres", form.address, maxlength=300, placeholder="Ulica i numer, kod, miejscowość") }}
+  {% if companies or errors.company_id %}
+  {% set options = [("", "żadna")] %}
+  {% for item in companies %}{% set _ = options.append((item.id, item.name)) %}{% endfor %}
+  {{ ui.select("company_id", "Firma, w której pracuje", options, form.company_id, error=errors.company_id, help="Na liście są kontakty z NIP-em.", attrs={"autofocus": true if first_error == "company_id" else none}) }}
+  {% endif %}
+  {{ ui.textarea("notes", "Uwagi", form.notes, maxlength=5000) }}
+  {% if alike %}
+  <div class="message warning" role="alert" tabindex="-1" autofocus>
+    <p><b>Taki kontakt może już być w kartotece:</b></p>
+    <ul>
+      {% for other, reason in alike %}<li><a href="/klienci/{{ other.id }}">{{ other.name }}</a> ({{ reason }})</li>{% endfor %}
+    </ul>
+    <p>Jeśli to ktoś inny, naciśnij „Zapisz mimo to”.</p>
+  </div>
+  {% endif %}
+  {% if unchanged %}{{ ui.message("Nic nie zmieniono, więc nie ma czego zapisać.") }}{% endif %}
+  <div class="row">
+    {# Zwykły zapis jest pierwszy, bo to jego uruchamia klawisz Enter w polu. #}
+    {{ ui.button("Zapisz") }}
+    {% if alike %}{{ ui.button("Zapisz mimo to", "secondary", name="confirmed", value=alike|map("first")|map(attribute="id")|join(",")) }}{% endif %}
+    {% if target %}{{ ui.panel_button("Wybierz z kartoteki", "/inwestycje/" ~ target.id ~ "/klienci") }}{% endif %}
+  </div>
+</form>
+{% endblock %}

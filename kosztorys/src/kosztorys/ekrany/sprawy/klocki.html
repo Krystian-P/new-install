@@ -1,0 +1,34 @@
+{% import "ui.html" as ui %}
+{# Wewnętrzne klocki spraw. #}
+
+{% macro status(issue) -%}
+{{ ui.badge(issue.kind) }} {{ ui.badge(issue.status, {"nowa": "warning", "rozstrzygnięta": "good"}.get(issue.status|string, "")) }}
+{%- endmacro %}
+
+{# W panelu bocznym zapis zostawia użytkownika na ekranie, z którego przyszedł. #}
+{% macro form(url, in_panel, class="") -%}
+<form method="post" action="{{ url }}"{% if in_panel %} hx-post="{{ url }}" hx-swap="none"{% endif %} class="{{ class }}">{{ caller() }}</form>
+{%- endmacro %}
+
+{% macro cutout(cut, investment_id) -%}
+<figure class="sprawy-wycinek">
+  {% if cut.url %}
+  <div class="sprawy-obraz"{% if cut.frame %} style="aspect-ratio: {{ cut.ratio }}"{% endif %}>
+    <img src="{{ cut.url }}" loading="lazy" alt="Wycinek projektu. {{ cut.source.description }}">
+    {% if cut.frame %}<span class="sprawy-miejsce" style="left: {{ cut.frame[0] }}%; top: {{ cut.frame[1] }}%; width: {{ cut.frame[2] }}%; height: {{ cut.frame[3] }}%"></span>{% endif %}
+  </div>
+  {% else %}
+  <p class="sprawy-brak">Nie ma tu wycinka, bo nie znamy dokładnego miejsca.</p>
+  {% endif %}
+  <figcaption>{{ ui.source(cut.source, investment_id) }}<span class="note">{{ cut.document }}, strona {{ cut.page }}</span></figcaption>
+</figure>
+{%- endmacro %}
+
+{% macro cutouts(cuts, investment_id) -%}
+{% if cuts %}<div class="sprawy-wycinki">{% for cut in cuts %}{{ cutout(cut, investment_id) }}{% endfor %}</div>{% endif %}
+{%- endmacro %}
+
+{% macro signed(value) -%}
+{% if value > 0 %}+{% elif value < 0 %}−{% endif %}{{ value|abs|kwota }}
+{%- endmacro %}
+

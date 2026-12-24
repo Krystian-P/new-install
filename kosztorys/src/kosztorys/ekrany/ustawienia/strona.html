@@ -1,0 +1,66 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% block title %}Ustawienia firmy{% endblock %}
+{% macro edit(href, what) %}<a class="button secondary" href="{{ href }}" data-panel aria-label="Zmień: {{ what }}">Zmień</a>{% endmacro %}
+{% block body %}
+
+<section aria-labelledby="ustawienia-firma">
+  <div class="ustawienia-naglowek"><h2 id="ustawienia-firma">Dane firmy</h2>{{ edit("/ustawienia/firma", "dane firmy") }}</div>
+  <p class="muted">Trafiają na oferty. Loga nie da się jeszcze dodać.</p>
+  <dl class="facts">
+    {% for field, label in company.items() %}<div><dt>{{ label }}</dt><dd>{{ settings[field] or "–" }}</dd></div>{% endfor %}
+  </dl>
+</section>
+
+<section aria-labelledby="ustawienia-stawki">
+  <div class="ustawienia-naglowek"><h2 id="ustawienia-stawki">Stawki</h2>{{ ui.panel_button("Dodaj stawkę", "/ustawienia/nowa-stawka") }}</div>
+  {% for label, items in rates if items %}
+  {% set rows = [] %}
+  {% for r in items %}{% set _ = rows.append([r.name, r.price|kwota ~ " / " ~ r.unit, edit("/ustawienia/stawki/" ~ r.id, "stawka " ~ r.name)]) %}{% endfor %}
+  {{ ui.table(label, ["Nazwa", ("Stawka netto", "number"), ("Zmiana", "number")], rows) }}
+  {% else %}
+  {{ ui.empty("Nie ma jeszcze żadnej stawki", "Dodaj stawki robocizny i sprzętu.") }}
+  {% endfor %}
+</section>
+
+<section aria-labelledby="ustawienia-narzuty">
+  <div class="ustawienia-naglowek"><h2 id="ustawienia-narzuty">Narzuty i zapasy</h2>{{ edit("/ustawienia/narzuty", "narzuty i zapasy") }}</div>
+  <p>Narzut domyślny: <b>{{ settings.default_margin|liczba }}%</b></p>
+  {% set rows = [] %}
+  {% for c, value, own, waste in percents %}{% set _ = rows.append([c.label, value|liczba ~ "%" ~ ("" if own else " (domyślny)"), waste|liczba ~ "%"]) %}{% endfor %}
+  {{ ui.table("Według rodzaju prac", ["Rodzaj prac", ("Narzut", "number"), ("Zapas materiału", "number")], rows) }}
+</section>
+
+<section aria-labelledby="ustawienia-zasady">
+  <div class="ustawienia-naglowek"><h2 id="ustawienia-zasady">Zasady firmy</h2></div>
+  <ul class="list">
+    {% for rule, own in rules %}
+    <li class="ustawienia-wiersz">
+      <div><b>{{ rule.name }}: {{ rule.value|liczba }} {{ rule.unit }}</b>
+        {% if not own %}{{ ui.badge("założenie programu", "warning") }}{% endif %}
+        {% if rule.id in known %}<p class="note">{{ known[rule.id].help }}</p>{% endif %}</div>
+      {{ edit("/ustawienia/zasady/" ~ rule.id, rule.name) }}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section aria-labelledby="ustawienia-zakresy">
+  <div class="ustawienia-naglowek"><h2 id="ustawienia-zakresy">Typowe zakresy prac</h2>{{ ui.panel_button("Dodaj zakres", "/ustawienia/nowy-zakres") }}</div>
+  {% if settings.scope_templates %}
+  <ul class="list">
+    {% for t in settings.scope_templates %}
+    <li class="ustawienia-wiersz">
+      <div><b>{{ t.name }}</b>
+        {% for who, choices in t.choices|groupby("performer") %}
+        <p class="note">{{ who|capitalize }}: {% for c in choices %}{{ c.category.label }}{% if c.part != "Całość" %} ({{ c.part|lower }}){% endif %}{{ "" if loop.last else ", " }}{% endfor %}</p>
+        {% endfor %}</div>
+      {{ edit("/ustawienia/zakresy/" ~ t.id, "zakres " ~ t.name) }}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {{ ui.empty("Nie ma jeszcze żadnego typowego zakresu", "Zapisz zakres, który często się powtarza, na przykład sam wod-kan.") }}
+  {% endif %}
+</section>
+{% endblock %}

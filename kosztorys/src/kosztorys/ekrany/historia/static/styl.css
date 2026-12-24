@@ -1,0 +1,7 @@
+.historia-zdarzenie .historia-opis { flex: 1 1 18rem; }
+.historia-akcje { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.historia-zmiany li { display: block; }
+.historia-zmiany .historia-pola li { display: list-item; padding: .15rem 0; border: 0; }
+.historia-pola { margin: .25rem 0 0; padding-left: 1.25rem; }
+.historia-ukryte { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.historia-sumy dd { font-size: 1.35rem; font-variant-numeric: tabular-nums; }

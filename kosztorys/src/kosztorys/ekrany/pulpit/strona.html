@@ -1,0 +1,81 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "pulpit/klocki.html" as my %}
+{% block title %}Pulpit{% endblock %}
+{% block body %}
+{% if not total %}
+<h2 id="inwestycje">Inwestycje</h2>
+{% call ui.empty("Nie ma jeszcze żadnej inwestycji", "Zacznij od nazwy. Projekt w PDF możesz dodać później albo wcale.") %}
+{{ ui.panel_button("Dodaj pierwszą inwestycję", "/pulpit/nowa", "primary") }}
+{% endcall %}
+{% else %}
+<div class="row">
+  {{ ui.panel_button("Nowa inwestycja", "/pulpit/nowa", "primary") }}
+  {{ ui.panel_button("Skopiuj istniejącą", "/pulpit/kopia") }}
+</div>
+
+<div class="pulpit-ruch">
+  <section aria-labelledby="pulpit-sprawy">
+    <h2 id="pulpit-sprawy">Sprawy do załatwienia</h2>
+    {% if issues %}
+    <ul class="list">{% for issue in issues %}{{ my.issue_item(issue, by_id[issue.investment_id]) }}{% endfor %}</ul>
+    {% if issue_count > issues|length %}<p><a href="/pulpit/sprawy">Pokaż wszystkie sprawy ({{ issue_count }})</a></p>{% endif %}
+    {% else %}<p>Nic nie czeka na decyzję.</p>{% endif %}
+  </section>
+  <section aria-labelledby="pulpit-ceny">
+    <h2 id="pulpit-ceny">Nieaktualne ceny</h2>
+    <div hx-get="/pulpit/ceny" hx-trigger="load"><p><a href="/pulpit/ceny">Sprawdź ceny</a></p></div>
+  </section>
+</div>
+
+<section aria-labelledby="inwestycje">
+  <h2 id="inwestycje">Inwestycje</h2>
+  <form class="row" method="get" action="/" role="search" aria-label="Szukaj inwestycji"
+        hx-get="/" hx-trigger="submit, change, input changed delay:250ms from:#szukaj" hx-sync="this:replace"
+        hx-target="#pulpit-lista" hx-select="#pulpit-lista" hx-swap="outerHTML"
+        hx-select-oob="#pulpit-licznik:innerHTML" hx-replace-url="true">
+    {{ ui.field("szukaj", "Szukaj", search, type="search", autocomplete="off", placeholder="nazwa, klient albo adres") }}
+    {{ ui.select("stan", "Stan", statuses, state) }}
+    {{ ui.select("kolejnosc", "Kolejność", orders, order) }}
+    <noscript>{{ ui.button("Szukaj", "secondary") }}</noscript>
+  </form>
+  <p class="muted" id="pulpit-licznik" role="status">
+    {%- if found == total %}{{ plural(total, "inwestycja", "inwestycje", "inwestycji") }}{% else %}Pasuje {{ found }} z {{ total }}{% endif -%}
+  </p>
+  <div id="pulpit-lista">
+    {% if rows %}
+    {% set cells = [] %}
+    {% for row in rows %}
+    {% set _ = cells.append([my.name(row), my.status(row.investment.status), my.due(row), my.issues(row, plural), row.investment.created_at|dzien]) %}
+    {% endfor %}
+    {{ ui.table("Lista inwestycji", ["Inwestycja", "Stan", "Oferta do", "Do załatwienia", "Dodana"], cells) }}
+    {% if pages > 1 %}
+    <nav class="pulpit-strony" aria-label="Strony listy">
+      {% set query = {"szukaj": search, "stan": state, "kolejnosc": order}|urlencode %}
+      {% if number > 1 %}{{ ui.link_button("Poprzednie", "/?" ~ query ~ "&strona=" ~ (number - 1) ~ "#inwestycje") }}{% endif %}
+      <span>Strona {{ number }} z {{ pages }}</span>
+      {% if number < pages %}{{ ui.link_button("Następne", "/?" ~ query ~ "&strona=" ~ (number + 1) ~ "#inwestycje") }}{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    {% call ui.empty("Żadna inwestycja nie pasuje", "Zmień szukany tekst albo stan.") %}{{ ui.link_button("Pokaż wszystkie", "/#inwestycje") }}{% endcall %}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if events %}
+<section aria-labelledby="pulpit-zmiany">
+  <h2 id="pulpit-zmiany">Ostatnie zmiany</h2>
+  <ul class="list">
+    {% for event in events %}{% set investment = by_id.get(event.investment_id) %}
+    <li>
+      <span class="pulpit-glowne">{{ event.what }}
+      {% if investment %}<span class="pulpit-miejsce"><a href="{{ address(investment) }}">{{ investment.name }}</a></span>{% endif %}</span>
+      <span class="muted">{{ event.who }}, {{ event.at|chwila }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

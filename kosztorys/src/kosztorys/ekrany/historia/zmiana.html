@@ -1,0 +1,13 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "historia/klocki.html" as my %}
+{% block title %}Szczegóły zmiany{% endblock %}
+{% block body %}
+<p><b>{{ event.what }}</b><br><span class="muted">{{ event.at|chwila }}, {{ event.who }}</span></p>
+{% if changes %}{{ my.changes(changes) }}{% else %}<p>Dane zostały takie same.</p>{% endif %}
+{% if hidden %}<p>I jeszcze {{ hidden }}. Wszystkie różnice widać w porównaniu.</p>{% endif %}
+<div class="row">
+  {{ ui.link_button("Jak zmieniła się suma", base ~ "/porownanie?od=" ~ (event.id - 1) ~ "&do=" ~ event.id) }}
+  {{ ui.link_button("Cała historia", base, "quiet") }}
+</div>
+{% endblock %}
