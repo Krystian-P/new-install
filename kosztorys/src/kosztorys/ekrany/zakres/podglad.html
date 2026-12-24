@@ -1,0 +1,54 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "zakres/_pola.html" as pola %}
+{% block title %}Skutki zmiany zakresu{% endblock %}
+{% macro positions(title, items) %}
+<h3>{{ title }}: {{ items|length }}</h3>
+{% for category, group in items|groupby("category") %}
+<details class="zakres-pozycje"{% if items|length <= 10 %} open{% endif %}>
+  <summary>{{ group[0].category.label }}, pozycji: {{ group|length }}</summary>
+  <ul class="list">
+    {% for position in group %}
+    <li>{{ position.name }}{% if position.room %}, {{ position.room }}{% endif %} <span>{{ position.quantity|liczba }} {{ position.unit }}</span>{% if position.entered is not none %} {{ ui.badge("Twoja ilość") }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+</details>
+{% endfor %}
+{% endmacro %}
+{% macro issues(title, items) %}
+<h3>{{ title }}: {{ items|length }}</h3>
+<ul class="list">{% for issue in items %}<li>{{ issue.title }}</li>{% endfor %}</ul>
+{% endmacro %}
+{% block body %}
+{% set in_panel = layout == "panel.html" %}
+{% set url = address(investment) ~ "/zakres" %}
+<div class="zakres"{% if in_panel %} tabindex="-1" autofocus{% endif %}>
+{% if plan.operations %}
+<p>Jeszcze nic nie zapisano.</p>
+{% if moves %}
+<ul class="list">
+  {% for label, move in moves %}
+  <li><b>{{ label }}</b> <span>{{ names[move.before] }} → {{ names[move.after] }}</span></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if plan.entering %}{{ positions("Pozycje, które wejdą do sumy", plan.entering) }}{% endif %}
+{% if plan.leaving %}{{ positions("Pozycje, które wypadną z sumy", plan.leaving) }}{% endif %}
+{% if not plan.entering and not plan.leaving %}<p>Suma się nie zmieni.</p>{% endif %}
+{% if plan.issues_entering %}{{ issues("Sprawy, które znów będą Twoje", plan.issues_entering) }}{% endif %}
+{% if plan.issues_leaving %}{{ issues("Sprawy, które przestaną Cię dotyczyć", plan.issues_leaving) }}{% endif %}
+<h3>Oferta nie obejmie</h3>
+{{ pola.excluded(exclusions) }}
+{% else %}
+{{ ui.message("Ten wybór niczego nie zmienia.") }}
+{% endif %}
+<form method="post" action="{{ url }}"{{ pola.go(url, in_panel, "post") }}>
+  {{ pola.hidden(fields) }}
+  <input type="hidden" name="skutki" value="{{ plan.key }}">
+  <div class="row">
+    {% if plan.operations %}{{ ui.button("Zatwierdź zmianę") }}{% endif %}
+    {{ pola.link("Wróć do wyboru", back, in_panel) }}
+  </div>
+</form>
+</div>
+{% endblock %}

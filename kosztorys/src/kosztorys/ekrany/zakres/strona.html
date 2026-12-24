@@ -1,0 +1,76 @@
+{% extends layout %}
+{% import "ui.html" as ui %}
+{% import "zakres/_pola.html" as pola %}
+{% block title %}Zakres prac{% endblock %}
+{% block body %}
+{% set in_panel = layout == "panel.html" %}
+{% set url = address(investment) ~ "/zakres" %}
+{% macro part(key, label, performer) %}
+<fieldset class="zakres-czesc">
+  <legend>{{ label }}{% if counts[key] %} <span class="muted">pozycji: {{ counts[key] }}</span>{% endif %}</legend>
+  <div class="zakres-wybor">
+    {% for value, name in performers.items() %}
+    <label><input type="radio" name="{{ key[0].value }}/{{ key[1] }}" value="{{ value.value }}"{% if value == performer %} checked{% endif %}> {{ name }}</label>
+    {% endfor %}
+  </div>
+</fieldset>
+{% endmacro %}
+<div class="zakres"{% if in_panel and unsaved %} tabindex="-1" autofocus{% endif %}>
+{% if used %}
+{{ ui.message("Zaznaczono typowy zakres „" ~ used.name ~ "”. Jeszcze nic nie zapisano.") }}
+{% if silent %}<p>Ten typowy zakres nic nie mówi o tych pracach, więc zostały bez zmian: {{ silent|join(", ") }}.</p>{% endif %}
+{% elif unsaved %}
+{{ ui.message("Masz tu zmiany, których jeszcze nie zapisano.") }}
+{% endif %}
+{% if strays %}
+{{ ui.message("W sumie są pozycje z prac, które robi ktoś inny (" ~ strays ~ "). Sprawdź skutki i zatwierdź, aby je wyłączyć.", "warning") }}
+{% endif %}
+<p>Zaznacz, kto wykonuje prace. Do sumy nie wchodzi tylko to, co robi ktoś inny.</p>
+
+{% if templates %}
+<h3 id="zakres-typowe">Typowy zakres</h3>
+<div class="row" role="group" aria-labelledby="zakres-typowe">
+  {% for item in templates %}{{ pola.link(item.name, url ~ "?" ~ {"wzor": item.id}|urlencode, in_panel) }}{% endfor %}
+</div>
+{% endif %}
+
+<form method="get" action="{{ url }}/podglad"{{ pola.go(url ~ "/podglad", in_panel) }}>
+  {% for category, items in groups %}
+  {% if items|length == 1 %}
+  <div class="zakres-kategoria">
+    {{ part(items[0][0], category.label if items[0][0][1] == whole else category.label ~ ": " ~ items[0][0][1], items[0][1]) }}
+  </div>
+  {% else %}
+  <fieldset class="zakres-kategoria">
+    <legend>{{ category.label }}</legend>
+    <div class="zakres-wszystko" role="group" aria-label="Cała kategoria: {{ category.label }}">
+      <span>Cała kategoria:</span>
+      {% for value, name in (performers.items()|list)[:2] %}<button class="button quiet" type="button" data-zakres="{{ value.value }}">{{ name }}</button>{% endfor %}
+    </div>
+    {% for key, performer in items %}{{ part(key, "Pozostałe prace" if key[1] == whole else key[1], performer) }}{% endfor %}
+  </fieldset>
+  {% endif %}
+  {% endfor %}
+  <div class="row">
+    {{ ui.button("Zobacz skutki") }}
+    <button class="button secondary" formaction="{{ url }}/wzor"{{ pola.go(url ~ "/wzor", in_panel) }}{% if in_panel %} hx-include="closest form"{% endif %}>Zapisz jako typowy zakres</button>
+  </div>
+</form>
+
+<h3>Teraz w kosztorysie</h3>
+<p>Pozycje w sumie: <b>{{ inside }}</b>. Poza zakresem: <b>{{ outside|length }}</b>.</p>
+{% if outside %}
+<details class="zakres-pozycje">
+  <summary>Pozycje poza zakresem</summary>
+  <p>Nie giną. Gdy prace wrócą do firmy, wrócą też pozycje, razem z Twoimi poprawkami.</p>
+  <ul class="list">
+    {% for position in outside %}
+    <li><a href="{{ address(position) }}">{{ position.name }}</a> <span>{{ position.quantity|liczba }} {{ position.unit }}</span>{% if position.entered is not none %} {{ ui.badge("Twoja ilość") }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+<h3>Oferta nie obejmuje</h3>
+{{ pola.excluded(exclusions) }}
+</div>
+{% endblock %}
